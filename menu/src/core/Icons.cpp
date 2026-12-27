@@ -2,6 +2,8 @@
 /* Licensed under the GPLv2         */
 /* Pain... and suffering.           */
 #include "Icons.hpp"
+#include "BoxScale.hpp"
+#include "CornerMask.hpp"
 #include "Gfx.hpp"
 #include "Font.hpp"
 #include "Theme.hpp"
@@ -11,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 static void *stb_realloc_sized(void *p, size_t oldsz, size_t newsz)
@@ -54,6 +57,13 @@ namespace {
         bool hudAttempted[kHudCount];
         int hudTextures[kHudCount];
         char packDir[192];
+        /* Small copies of title icons (Icons::Small), the last one used first. */
+        struct Small {
+            int slot = -1;
+            int size = 0;
+            u64 title = 0;
+            bool ready = false;
+        } small[2];
     };
 
     static IconsState s_state = {};
@@ -149,37 +159,47 @@ namespace {
         }
     }
 
-    static bool LoadTitleIconCached(u64 titleId, int *slotOut)
+    /// @brief Read and decode a title's icon.
+    /// @return RGBA8 pixels to free with stbi_image_free, or null.
+    static uint8_t *DecodeTitleIcon(u64 titleId, int *widthOut, int *heightOut)
     {
-        int titleCount = qext_title_count();
+        uint8_t *pixelData = nullptr;
+        const int titleCount = qext_title_count();
         for (int titleIndex = 0; titleIndex < titleCount; titleIndex++) {
             if (qext_title_id(titleIndex) != titleId) continue;
-            int iconSize = qext_title_icon_size(titleIndex);
+            const int iconSize = qext_title_icon_size(titleIndex);
             if (iconSize <= 0 || iconSize > 0x40000) break;
             uint8_t *jpegBuffer = (uint8_t *)malloc((unsigned)iconSize);
             if (!jpegBuffer) break;
-            int bytesRead = qext_title_icon(titleIndex, jpegBuffer, (unsigned)iconSize);
-            if (bytesRead > 2 && jpegBuffer[0] == 0xFF && jpegBuffer[1] == 0xD8) {
-                int imageWidth = 0, imageHeight = 0;
-                uint8_t *pixelData = stbi_load_from_memory(jpegBuffer, bytesRead, &imageWidth, &imageHeight, NULL, 4);
-                if (pixelData && imageWidth > 0 && imageHeight > 0 && imageWidth <= 1024 && imageHeight <= 1024) {
-                    int texSlot = AcquireTitleSlot();
-                    if (texSlot >= 0) {
-                        if (Gfx::TexUpload(texSlot, pixelData, imageWidth, imageHeight, Gfx::TexFormat::RGBA)) {
-                            free(jpegBuffer);
-                            stbi_image_free(pixelData);
-                            *slotOut = texSlot;
-                            return true;
-                        }
-                        ReleaseTitleSlot(texSlot);
-                    }
-                    stbi_image_free(pixelData);
-                } else if (pixelData) stbi_image_free(pixelData);
-            }
+            const int bytesRead = qext_title_icon(titleIndex, jpegBuffer, (unsigned)iconSize);
+            if (bytesRead > 2 && jpegBuffer[0] == 0xFF && jpegBuffer[1] == 0xD8)
+                pixelData = stbi_load_from_memory(jpegBuffer, bytesRead, widthOut, heightOut, NULL, 4);
             free(jpegBuffer);
             break;
         }
-        return false;
+        if (pixelData && (*widthOut <= 0 || *heightOut <= 0 || *widthOut > 1024 || *heightOut > 1024)) {
+            stbi_image_free(pixelData);
+            pixelData = nullptr;
+        }
+        return pixelData;
+    }
+
+    static bool LoadTitleIconCached(u64 titleId, int *slotOut)
+    {
+        int imageWidth = 0, imageHeight = 0;
+        uint8_t *pixelData = DecodeTitleIcon(titleId, &imageWidth, &imageHeight);
+        if (!pixelData) return false;
+        /* S2 game icons: 384 units wide with a 24 unit corner radius. */
+        MaskCorners(pixelData, imageWidth, imageHeight, 0.0f, (float)imageWidth * 24.0f / 384.0f);
+        const int texSlot = AcquireTitleSlot();
+        bool ok = false;
+        if (texSlot >= 0) {
+            ok = Gfx::TexUpload(texSlot, pixelData, imageWidth, imageHeight, Gfx::TexFormat::RGBA);
+            if (ok) *slotOut = texSlot;
+            else ReleaseTitleSlot(texSlot);
+        }
+        stbi_image_free(pixelData);
+        return ok;
     }
 
     static uint8_t *DecodePng(const uint8_t *pngData, unsigned pngSize, bool downscale, bool invertForDark, int *imageWidthOut, int *imageHeightOut)
@@ -218,23 +238,17 @@ namespace {
 
     static const char *HudFileStem(int hudId)
     {
-        static const char *kStems[kHudCount] = {
-            "hud_user", "hud_btn_a", "hud_btn_plus", "hud_folder",
-            "top_sel_home", "top_sel_connect", "top_sel_eshop", "top_sel_album", "top_sel_settings",
-            "top_des_home", "top_des_connect", "top_des_eshop", "top_des_album", "top_des_settings",
-            "marker_sheet", "wifi_0", "wifi_1", "wifi_2", "wifi_3", "wifi_none", "airplane",
-        };
+        static const char *kStems[kHudCount] = { "hud_user" };
         if (hudId < 0 || hudId >= kHudCount) return nullptr;
         return kStems[hudId];
     }
 
     static bool OverrideHudSlot(int hudIndex, const uint8_t *pngData, unsigned pngSize)
     {
-        bool downscaleArt = hudIndex != kHudMarkerStrip;
         int imageWidth = 0, imageHeight = 0;
-        uint8_t *pixelData = DecodePng(pngData, pngSize, downscaleArt, true, &imageWidth, &imageHeight);
+        uint8_t *pixelData = DecodePng(pngData, pngSize, true, true, &imageWidth, &imageHeight);
         if (!pixelData) return false;
-        if (imageWidth > 512 && hudIndex != kHudMarkerStrip) {
+        if (imageWidth > 512) {
             stbi_image_free(pixelData);
             return false;
         }
@@ -321,9 +335,39 @@ void Icons::Sync(const u64 *titleIds, int *outputSlots, int rowCount, int focuse
     }
 }
 
+int Icons::Small(u64 titleId, int size)
+{
+    EnsureSlots();
+    if (!titleId || size <= 0) return -1;
+    auto &entry = s_state.small[0];
+    if (entry.title != titleId || entry.size != size) std::swap(entry, s_state.small[1]);
+    if (entry.title == titleId && entry.size == size) return entry.ready ? entry.slot : -1;
+
+    /* Remember failures too, so a missing icon is not decoded again every frame. */
+    entry.title = titleId;
+    entry.size = size;
+    entry.ready = false;
+
+    int imageWidth = 0, imageHeight = 0;
+    uint8_t *pixelData = DecodeTitleIcon(titleId, &imageWidth, &imageHeight);
+    if (!pixelData) return -1;
+    uint8_t *scaled = BoxScale(pixelData, imageWidth, imageHeight, size);
+    stbi_image_free(pixelData);
+    if (!scaled) return -1;
+    /* Keep the slot: freed slot numbers are never used again. */
+    if (entry.slot < 0) entry.slot = Gfx::TexAlloc();
+    entry.ready = entry.slot >= 0 && Gfx::TexUpload(entry.slot, scaled, size, size, Gfx::TexFormat::RGBA);
+    free(scaled);
+    return entry.ready ? entry.slot : -1;
+}
+
 void Icons::FreeAll()
 {
     EnsureSlots();
+    for (auto &entry : s_state.small) {
+        Gfx::TexFree(entry.slot);
+        entry = {};
+    }
     for (auto &kv : s_state.titleCache) {
         if (kv.second.textureSlot >= 0) {
             Gfx::TexFree(kv.second.textureSlot);
@@ -366,21 +410,6 @@ bool Icons::InitHudPack(const char *packDir)
     snprintf(s_state.packDir, sizeof(s_state.packDir), "%s", packDir);
     s_state.packDir[sizeof(s_state.packDir) - 1] = 0;
     return true;
-}
-
-bool Icons::ReapplyPack()
-{
-    EnsureSlots();
-    if (!s_state.packDir[0]) return false;
-    bool anyOverridden = false;
-    for (int hudIndex = 0; hudIndex < kHudCount; hudIndex++) {
-        s_state.hudAttempted[hudIndex] = false;
-        s_state.hudReady[hudIndex] = false;
-        Gfx::TexFree(s_state.hudTextures[hudIndex]);
-        s_state.hudTextures[hudIndex] = -1;
-        if (LoadHudSlot(hudIndex)) anyOverridden = true;
-    }
-    return anyOverridden;
 }
 
 int Icons::HudSlot(int hudId)
@@ -437,54 +466,4 @@ void Icons::Free(Entry *iconEntry)
     iconEntry->titleId = 0;
     iconEntry->isUsed = false;
     iconEntry->sequence = 0;
-}
-
-void Icons::PurgeHome()
-{
-    EnsureSlots();
-    /* Keep icons cached (no purge) to prevent flicker on return to Home.
-       The cache is bounded (kIconCacheCap), so memory stays bounded. */
-    (void)0;
-}
-
-void Icons::TrimTitleIcons()
-{
-    EnsureSlots();
-    for (auto &kv : s_state.titleCache) {
-        if (kv.second.textureSlot >= 0)
-            Gfx::TexFree(kv.second.textureSlot);
-    }
-    s_state.titleCache.clear();
-    s_state.titleCache.rehash(0);
-    for (int sslot : s_state.titleSlotPool) {
-        Gfx::TexFree(sslot);
-    }
-    s_state.titleSlotPool.clear();
-    s_state.titleSlotPool.shrink_to_fit();
-    s_state.titleLive = 0;
-}
-
-bool Icons::TrimTitleIconsStep()
-{
-    EnsureSlots();
-    if (s_state.titleCache.empty() && s_state.titleSlotPool.empty()) return false;
-    if (!s_state.titleSlotPool.empty()) {
-        int sslot = s_state.titleSlotPool.back();
-        s_state.titleSlotPool.pop_back();
-        Gfx::TexFree(sslot);
-        return true;
-    }
-    auto oldest = s_state.titleCache.end();
-    for (auto it = s_state.titleCache.begin(); it != s_state.titleCache.end(); ++it) {
-        if (it->second.isMiss) continue;
-        if (oldest == s_state.titleCache.end() || it->second.usedTick < oldest->second.usedTick)
-            oldest = it;
-    }
-    if (oldest != s_state.titleCache.end() && oldest->second.textureSlot >= 0) {
-        Gfx::TexFree(oldest->second.textureSlot);
-        s_state.titleCache.erase(oldest);
-        if (s_state.titleLive > 0) s_state.titleLive--;
-        return true;
-    }
-    return false;
 }

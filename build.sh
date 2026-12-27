@@ -16,6 +16,21 @@ if [ -z "${DEVKITPRO:-}" ]; then
     fi
 fi
 
+# The menu's pictures are baked with Pillow, which devkitPro's own python does not have.
+# PYTHON=<path> picks another one.
+ART_PY=""
+for p in "${PYTHON:-python3}" python "py -3"; do
+    # shellcheck disable=SC2086
+    if $p -c "import PIL" >/dev/null 2>&1; then
+        ART_PY=$p
+        break
+    fi
+done
+if [ -z "$ART_PY" ]; then
+    echo "error: no python with Pillow found: run 'python -m pip install pillow', or set PYTHON to one that has it" >&2
+    exit 1
+fi
+
 NEKOMOD="$ROOT/extern/SDL-dlink/extern/neko3d/neko3d-module"
 NEKOSRC="$ROOT/extern/SDL-dlink/extern/neko3d"
 FFDIR="$ROOT/extern/FFmpeg-dlink"
@@ -51,7 +66,7 @@ make -C "$ROOT/lib/xxhash-module" -j"$(nproc)"
 if [ ! -f "$FFDIR/install/lib/libavcodec.a" ]; then
     sh "$ROOT/build-ffmpeg.sh"
 fi
-# ffmpeg shared module for sdmc:/lib (album submenu imports av_* from it).
+# ffmpeg shared module for sdmc:/lib (the loader opens it at boot).
 if [ ! -d "$FFDIR/dnro" ]; then
     echo "error: $FFDIR/dnro missing; run: git submodule update --init extern/FFmpeg-dlink" >&2
     exit 1
@@ -59,13 +74,6 @@ fi
 make -C "$FFDIR/dnro" -j"$(nproc)" FFPREFIX="$FFDIR/install" DLINK="$ROOT/extern/libnx-dlink"
 make -C "$ROOT/menu" -j"$(nproc)"
 make -C "$ROOT/menu/default_layout/layout" -j"$(nproc)"
-if [ -d "$ROOT/menu/default_layout/submenus" ]; then
-    for p in "$ROOT"/menu/default_layout/submenus/*/; do
-        if [ -f "${p}Makefile" ]; then
-            make -C "$p" -j"$(nproc)"
-        fi
-    done
-fi
 if [ -d "$ROOT/plugins" ]; then
     for p in "$ROOT"/plugins/*/; do
         if [ -f "${p}Makefile" ]; then
@@ -115,33 +123,19 @@ cp "$ROOT/lib/xxhash-module/xxhash.dnro" "$PKG/lib/xxhash.dnro"
 cp "$FFDIR/dnro/ffmpeg.dnro" "$PKG/lib/ffmpeg.dnro"
 mkdir -p "$PKG/qlaunch-ext/menus"
 cp "$ROOT/menu/menu.dnro" "$PKG/qlaunch-ext/menus/menu.dnro"
-mkdir -p "$PKG/qlaunch-ext/NekoMenu/default/submenus"
-cp "$ROOT/menu/default_layout/theme.ini" "$PKG/qlaunch-ext/NekoMenu/theme.ini"
-cp "$ROOT/menu/default_layout/layout/layout.dnro" "$PKG/qlaunch-ext/NekoMenu/default/layout.dnro"
-cp "$ROOT/menu/default_layout/assets/TabOrder.json" "$PKG/qlaunch-ext/NekoMenu/default/TabOrder.json"
-cp "$ROOT/menu/src/assets/themes.json" "$PKG/qlaunch-ext/NekoMenu/default/themes.json"
-mkdir -p "$PKG/qlaunch-ext/NekoMenu/default/assets"
-cp "$ROOT/menu/src/assets/sfx.json" "$PKG/qlaunch-ext/NekoMenu/default/assets/sfx.json"
-rm -f "$PKG/qlaunch-ext/NekoMenu/default/sfx.json"
-mkdir -p "$PKG/qlaunch-ext/NekoMenu/default/assets/hud"
-cp "$ROOT"/menu/assets/hud/*.png "$PKG/qlaunch-ext/NekoMenu/default/assets/hud/"
-mkdir -p "$PKG/qlaunch-ext/NekoMenu/default/assets/sfx"
-for wav in s2_cursor_move s2_button_click s2_back_select s2_album s2_settings s2_home_menu s2_eshop s2_game_chat s2_standby news; do
-    cp "$ROOT/menu/assets/sfx/$wav.wav" "$PKG/qlaunch-ext/NekoMenu/default/assets/sfx/"
-done
-cp "$ROOT/menu/assets/font.otf" "$ROOT/menu/assets/switch_icons.ttf" "$PKG/qlaunch-ext/NekoMenu/default/assets/"
-for f in "$ROOT"/menu/default_layout/submenus/*/*.dnro; do
-    if [ -f "$f" ]; then
-        cp "$f" "$PKG/qlaunch-ext/NekoMenu/default/submenus/"
-    fi
-done
-mkdir -p "$PKG/qlaunch-ext/NekoMenu/default/plugins"
-for f in "$ROOT"/menu/default_layout/plugins/*/*.dnro; do
-    if [ -f "$f" ]; then
-        cp "$f" "$PKG/qlaunch-ext/NekoMenu/default/plugins/"
-    fi
-done
-mkdir -p "$PKG/qlaunch-ext/NekoMenu/widgets"
+# The menu's theme pack: the layout module, its screens, sounds, fonts and icons.
+PACK="$PKG/qlaunch-ext/NekoMenu/default"
+PACKSRC="$ROOT/menu/default_layout"
+rm -rf "$PKG/qlaunch-ext/NekoMenu"
+mkdir -p "$PACK/assets/hud"
+cp "$PACKSRC/theme.ini" "$PKG/qlaunch-ext/NekoMenu/theme.ini"
+cp "$PACKSRC/layout/layout.dnro" "$PACK/layout.dnro"
+cp -r "$PACKSRC/assets/layouts" "$PACKSRC/assets/sfx" "$PACK/assets/"
+# shellcheck disable=SC2086
+$ART_PY "$PACKSRC/assets/art/build_scene.py" --out "$PACK/assets/layouts"
+cp "$PACKSRC/assets/sfx.json" "$PACKSRC/assets/sfx_links.json" "$PACK/assets/"
+cp "$ROOT/menu/assets/font.otf" "$ROOT/menu/assets/switch_icons.ttf" "$PACK/assets/"
+cp "$ROOT"/menu/assets/hud/*.png "$PACK/assets/hud/"
 for f in "$ROOT"/plugins/*/*.dnro; do
     if [ -f "$f" ]; then
         cp "$f" "$PKG/qlaunch-ext/plugins/"

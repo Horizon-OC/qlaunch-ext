@@ -21,13 +21,26 @@ namespace app {
     extern bool g_hasFocus;
 
     bool IsActive();
+    Result ExitResult();
     Result Terminate();
+    Result RequestExit();
+    Result Kill();
+    bool KeepsSaves(u64 app_id);
+    /* What the software asks about its player when it starts (NACP startup_user_account). */
+    struct UserNeed {
+        bool user;     /* somebody has to be chosen */
+        bool network;  /* with a Nintendo Account */
+        bool optional; /* the choice can be skipped */
+    };
+    UserNeed NeedsUser(u64 app_id);
     void Close();
     Result Start(u64 app_id, bool system, const AccountUid &user_id,
-                 const void *data = nullptr, size_t size = 0);
+                 const void *data = nullptr, size_t size = 0,
+                 const AccountUid &owner = {});
     bool HasForeground();
     Result SetForeground();
     Result Send(const void *data, size_t size, AppletLaunchParameterKind kind);
     u64 GetId();
+    AccountUid User();
 
 } // namespace app

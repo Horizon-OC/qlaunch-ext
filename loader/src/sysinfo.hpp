@@ -18,6 +18,9 @@ namespace sysinfo {
       Returns bytes written (<0 on error). */
    int AccountImage(AccountUid uid, void *out, unsigned cap);
 
+   /* The nickname (UTF-8). Returns its length, -1 without one. */
+   int AccountName(AccountUid uid, char *out, unsigned cap);
+
    /* Reads the user system clock.
       Returns a libnx result code. */
    Result TimeNow(u64 *ts);

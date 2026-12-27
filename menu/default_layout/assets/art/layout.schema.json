@@ -1,0 +1,2884 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "qlaunch-ext screen layout",
+ "description": "Positions and sizes are in 1920x1080 design units, times in 60 fps frames.",
+ "type": "object",
+ "properties": {
+  "format": {
+   "const": "qlaunch-layout"
+  },
+  "version": {
+   "const": 1
+  },
+  "name": {
+   "type": "string",
+   "description": "Screen name."
+  },
+  "canvas": {
+   "type": "object",
+   "properties": {
+    "w": {
+     "const": 1920
+    },
+    "h": {
+     "const": 1080
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "image": {
+   "type": "string",
+   "maxLength": 63,
+   "description": "PNG with all its art, made by build_scene.py next to the packaged layout. Grey: how much of the colour is drawn."
+  },
+  "sprites": {
+   "type": "string",
+   "maxLength": 63,
+   "description": "JSON that says where each piece of art is in the image, made by build_scene.py with it."
+  },
+  "palette": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "object",
+    "properties": {
+     "light": {
+      "type": "string",
+      "pattern": "^#[0-9a-fA-F]{6}$"
+     },
+     "dark": {
+      "type": "string",
+      "pattern": "^#[0-9a-fA-F]{6}$"
+     }
+    },
+    "required": [
+     "light",
+     "dark"
+    ],
+    "additionalProperties": false
+   },
+   "maxProperties": 40,
+   "description": "Named colours. Elements refer to these names, never to a colour value."
+  },
+  "alphas": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "object",
+    "properties": {
+     "light": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+     },
+     "dark": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+     }
+    },
+    "required": [
+     "light",
+     "dark"
+    ],
+    "additionalProperties": false
+   },
+   "maxProperties": 8,
+   "description": "Named opacities."
+  },
+  "cursor": {
+   "type": "object",
+   "properties": {
+    "turnFrames": {
+     "type": "number",
+     "description": "Frames per turn of the cursor gradient."
+    },
+    "stops": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "pattern": "^#[0-9a-fA-F]{6}$"
+     },
+     "minItems": 1,
+     "maxItems": 72,
+     "description": "Gradient colours, clockwise."
+    }
+   },
+   "required": [
+    "turnFrames",
+    "stops"
+   ],
+   "additionalProperties": false
+  },
+  "balloon": {
+   "type": "object",
+   "properties": {
+    "color": {
+     "$ref": "#/$defs/colorName"
+    },
+    "textWidth": {
+     "type": "number"
+    },
+    "iconWidth": {
+     "type": "number"
+    },
+    "iconGap": {
+     "type": "number"
+    },
+    "minX": {
+     "type": "number"
+    },
+    "maxX": {
+     "type": "number"
+    },
+    "scrollGap": {
+     "type": "number"
+    },
+    "scrollSpeed": {
+     "type": "number"
+    },
+    "scrollDelay": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "color"
+   ],
+   "additionalProperties": false,
+   "description": "Title balloon of the focused item. Longer text than textWidth scrolls."
+  },
+  "sounds": {
+   "type": "object",
+   "properties": {
+    "invalid": {
+     "$ref": "#/$defs/clip"
+    },
+    "touch": {
+     "$ref": "#/$defs/clip"
+    },
+    "limit": {
+     "$ref": "#/$defs/clip"
+    },
+    "cancel": {
+     "$ref": "#/$defs/clip"
+    },
+    "open": {
+     "$ref": "#/$defs/clip",
+     "description": "Dialogs: played when one opens."
+    },
+    "openDelay": {
+     "type": "number",
+     "description": "Frames before \"open\"."
+    },
+    "move": {
+     "$ref": "#/$defs/clip",
+     "description": "Dialogs: the cursor moves."
+    },
+    "decide": {
+     "$ref": "#/$defs/clip",
+     "description": "Dialogs: A."
+    },
+    "check": {
+     "$ref": "#/$defs/clip",
+     "description": "Dialogs: check box on."
+    },
+    "uncheck": {
+     "$ref": "#/$defs/clip",
+     "description": "Dialogs: check box off."
+    },
+    "cursor": {
+     "$ref": "#/$defs/clip",
+     "description": "User selection: the cursor moves."
+    },
+    "cursorRepeat": {
+     "$ref": "#/$defs/clip",
+     "description": "User selection: it moves while held."
+    },
+    "skip": {
+     "$ref": "#/$defs/clip",
+     "description": "User selection: Skip."
+    },
+    "add": {
+     "$ref": "#/$defs/clip",
+     "description": "User selection: add user."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "elements": {
+   "type": "array",
+   "maxItems": 48,
+   "description": "Everything on screen, in draw order.",
+   "items": {
+    "oneOf": [
+     {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string",
+        "description": "Pane name in the stock layout; names the element in an editor."
+       },
+       "type": {
+        "const": "background"
+       },
+       "color": {
+        "$ref": "#/$defs/colorName"
+       }
+      },
+      "required": [
+       "name",
+       "type",
+       "color"
+      ],
+      "additionalProperties": false,
+      "description": "Fills the screen."
+     },
+     {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string",
+        "description": "Pane name in the stock layout; names the element in an editor."
+       },
+       "type": {
+        "const": "userRow"
+       },
+       "x": {
+        "type": "number"
+       },
+       "y": {
+        "type": "number"
+       },
+       "pitch": {
+        "type": "number",
+        "description": "Distance between icons."
+       },
+       "label": {
+        "type": "string"
+       },
+       "labelY": {
+        "type": "number",
+        "description": "Balloon centre relative to y."
+       },
+       "sounds": {
+        "type": "object",
+        "properties": {
+         "cursor": {
+          "$ref": "#/$defs/clip"
+         },
+         "decide": {
+          "$ref": "#/$defs/clip"
+         }
+        },
+        "required": [],
+        "additionalProperties": false
+       }
+      },
+      "required": [
+       "name",
+       "type",
+       "x",
+       "y",
+       "pitch"
+      ],
+      "additionalProperties": false,
+      "description": "User icons; x, y is the centre of the first."
+     },
+     {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string",
+        "description": "Pane name in the stock layout; names the element in an editor."
+       },
+       "type": {
+        "const": "clock"
+       },
+       "x": {
+        "type": "number"
+       },
+       "y": {
+        "type": "number"
+       },
+       "color": {
+        "$ref": "#/$defs/colorName"
+       }
+      },
+      "required": [
+       "name",
+       "type",
+       "x",
+       "y",
+       "color"
+      ],
+      "additionalProperties": false,
+      "description": "Time; x is the right edge."
+     },
+     {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string",
+        "description": "Pane name in the stock layout; names the element in an editor."
+       },
+       "type": {
+        "const": "network"
+       },
+       "x": {
+        "type": "number"
+       },
+       "y": {
+        "type": "number"
+       },
+       "color": {
+        "$ref": "#/$defs/colorName"
+       },
+       "offColor": {
+        "$ref": "#/$defs/colorName"
+       }
+      },
+      "required": [
+       "name",
+       "type",
+       "x",
+       "y",
+       "color",
+       "offColor"
+      ],
+      "additionalProperties": false,
+      "description": "Wi-Fi, wired or flight mode icon."
+     },
+     {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string",
+        "description": "Pane name in the stock layout; names the element in an editor."
+       },
+       "type": {
+        "const": "battery"
+       },
+       "x": {
+        "type": "number"
+       },
+       "y": {
+        "type": "number"
+       },
+       "color": {
+        "$ref": "#/$defs/colorName"
+       },
+       "lowColor": {
+        "$ref": "#/$defs/colorName"
+       },
+       "chargeColor": {
+        "$ref": "#/$defs/colorName"
+       }
+      },
+      "required": [
+       "name",
+       "type",
+       "x",
+       "y",
+       "color",
+       "lowColor",
+       "chargeColor"
+      ],
+      "additionalProperties": false,
+      "description": "Battery with gauge."
+     },
+     {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string",
+        "description": "Pane name in the stock layout; names the element in an editor."
+       },
+       "type": {
+        "const": "gameRow"
+       },
+       "x": {
+        "type": "number"
+       },
+       "y": {
+        "type": "number"
+       },
+       "size": {
+        "type": "number"
+       },
+       "pitch": {
+        "type": "number"
+       },
+       "slots": {
+        "type": "integer",
+        "description": "Least number of slots shown; the rest are empty."
+       },
+       "labelY": {
+        "type": "number",
+        "description": "Balloon centre relative to y."
+       },
+       "scroll": {
+        "type": "object",
+        "properties": {
+         "lockLeft": {
+          "type": "number",
+          "description": "Left edge of the area the focused slot stays in."
+         },
+         "lockRight": {
+          "type": "number",
+          "description": "Right edge of that area."
+         },
+         "rowRight": {
+          "type": "number",
+          "description": "Last slot's right edge at the end of the row."
+         },
+         "wrapFrames": {
+          "type": "number",
+          "description": "Frames of an end-to-end jump..."
+         },
+         "wrapSpan": {
+          "type": "number",
+          "description": "...plus one per this much distance."
+         },
+         "pressFrames": {
+          "type": "number",
+          "description": "Scroll length for a press."
+         },
+         "repeatFrames": {
+          "type": "number",
+          "description": "Scroll length for a held direction."
+         },
+         "repeatDelay": {
+          "type": "number",
+          "description": "Frames before a held direction repeats."
+         },
+         "repeatPeriod": {
+          "type": "number",
+          "description": "Frames between repeats."
+         },
+         "dragStart": {
+          "type": "number",
+          "description": "Touch travel that begins a drag."
+         }
+        },
+        "required": [],
+        "additionalProperties": false
+       },
+       "sounds": {
+        "type": "object",
+        "properties": {
+         "cursor": {
+          "$ref": "#/$defs/clip"
+         },
+         "cursorRepeat": {
+          "$ref": "#/$defs/clip"
+         },
+         "emptyCursor": {
+          "$ref": "#/$defs/clip"
+         },
+         "emptyCursorRepeat": {
+          "$ref": "#/$defs/clip"
+         },
+         "cardInsert": {
+          "$ref": "#/$defs/clip"
+         },
+         "cardEject": {
+          "$ref": "#/$defs/clip"
+         },
+         "virtualInsert": {
+          "$ref": "#/$defs/clip"
+         },
+         "virtualEject": {
+          "$ref": "#/$defs/clip"
+         },
+         "options": {
+          "$ref": "#/$defs/clip"
+         },
+         "delete": {
+          "$ref": "#/$defs/clip"
+         },
+         "launch": {
+          "$ref": "#/$defs/clip",
+          "description": "A title is pressed."
+         },
+         "resume": {
+          "$ref": "#/$defs/clip",
+          "description": "The running title is pressed."
+         }
+        },
+        "required": [],
+        "additionalProperties": false
+       },
+       "marks": {
+        "type": "object",
+        "description": "Symbols before the title. An empty one is not shown. Run build.sh after a change.",
+        "properties": {
+         "size": {
+          "type": "integer"
+         },
+         "color": {
+          "$ref": "#/$defs/colorName"
+         },
+         "cardLoaded": {
+          "type": "string",
+          "description": "The virtual game card is loaded on this system."
+         },
+         "cardNotLoaded": {
+          "type": "string",
+          "description": "The virtual game card is not loaded on this system."
+         },
+         "attention": {
+          "type": "string"
+         },
+         "cloud": {
+          "type": "string",
+          "description": "The data of the software has to be downloaded."
+         }
+        },
+        "required": [],
+        "additionalProperties": false
+       },
+       "download": {
+        "type": "object",
+        "properties": {
+         "h": {
+          "type": "number"
+         },
+         "color": {
+          "$ref": "#/$defs/colorName"
+         },
+         "alpha": {
+          "type": "number",
+          "description": "Opacity of the strip."
+         },
+         "stripeColor": {
+          "$ref": "#/$defs/colorName"
+         },
+         "stripePeriod": {
+          "type": "number",
+          "description": "Width of one stripe and its gap."
+         },
+         "stripeFrames": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30,
+          "description": "Frames in which the stripes move by one period."
+         },
+         "bar": {
+          "type": "object",
+          "properties": {
+           "y": {
+            "type": "number",
+            "description": "Centre, from the top of the strip."
+           },
+           "w": {
+            "type": "number"
+           },
+           "h": {
+            "type": "number"
+           },
+           "color": {
+            "$ref": "#/$defs/colorName"
+           },
+           "fillColor": {
+            "$ref": "#/$defs/colorName"
+           }
+          },
+          "required": [
+           "y",
+           "w",
+           "h",
+           "color",
+           "fillColor"
+          ],
+          "additionalProperties": false
+         }
+        },
+        "required": [
+         "h",
+         "color",
+         "alpha",
+         "stripeColor",
+         "stripePeriod",
+         "stripeFrames",
+         "bar"
+        ],
+        "additionalProperties": false,
+        "description": "Strip at the bottom of a tile while its software is downloaded or installed. Bake again after changing it."
+       },
+       "glowSize": {
+        "type": "number",
+        "description": "Side of the light over a title that starts. Run build.sh after a change."
+       },
+       "playing": {
+        "type": "object",
+        "properties": {
+         "text": {
+          "type": "string",
+          "maxLength": 23
+         },
+         "bottom": {
+          "type": "number",
+          "description": "Lower edge of the plate, above the tile's lower edge."
+         },
+         "stripBottom": {
+          "type": "number",
+          "description": "The same while the tile has a download strip."
+         },
+         "h": {
+          "type": "number",
+          "description": "Height of the plate."
+         },
+         "widths": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+           "type": "number"
+          },
+          "description": "Width of the plate with 0, 1 and more users."
+         },
+         "gaps": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+           "type": "number"
+          },
+          "description": "Space between the icons and the plate with 0, 1 and more users."
+         },
+         "color": {
+          "$ref": "#/$defs/colorName"
+         },
+         "alpha": {
+          "type": "number",
+          "description": "Opacity of the plate."
+         },
+         "textColor": {
+          "$ref": "#/$defs/colorName"
+         },
+         "iconSize": {
+          "type": "number",
+          "description": "User icons."
+         },
+         "iconPitch": {
+          "type": "array",
+          "minItems": 5,
+          "maxItems": 5,
+          "items": {
+           "type": "number"
+          },
+          "description": "Distance from one user icon to the next with 0 to 4 users."
+         }
+        },
+        "required": [],
+        "additionalProperties": false,
+        "description": "Balloon on the running title. Leave it out for none. Run build.sh after changing the text, h or iconSize."
+       }
+      },
+      "required": [
+       "name",
+       "type",
+       "x",
+       "y",
+       "size",
+       "pitch",
+       "slots"
+      ],
+      "additionalProperties": false,
+      "description": "Software row; x, y is the top left of the first slot. Exactly one per home layout."
+     },
+     {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string",
+        "description": "Pane name in the stock layout; names the element in an editor."
+       },
+       "type": {
+        "const": "panel"
+       },
+       "x": {
+        "type": "number"
+       },
+       "y": {
+        "type": "number"
+       },
+       "w": {
+        "type": "number"
+       },
+       "h": {
+        "type": "number"
+       },
+       "color": {
+        "$ref": "#/$defs/colorName"
+       }
+      },
+      "required": [
+       "name",
+       "type",
+       "x",
+       "y",
+       "w",
+       "h",
+       "color"
+      ],
+      "additionalProperties": false,
+      "description": "Plate with round ends; x, y is the top left. Bake again after changing h or adding one."
+     },
+     {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string",
+        "description": "Pane name in the stock layout; names the element in an editor."
+       },
+       "type": {
+        "const": "button"
+       },
+       "x": {
+        "type": "number"
+       },
+       "y": {
+        "type": "number"
+       },
+       "icon": {
+        "type": "string",
+        "maxLength": 15,
+        "description": "Stock icon Icon80<icon>. Bake again after changing it."
+       },
+       "color": {
+        "$ref": "#/$defs/colorName"
+       },
+       "discColor": {
+        "$ref": "#/$defs/colorName",
+        "description": "Adds a filled disc behind the icon."
+       },
+       "label": {
+        "type": "string",
+        "maxLength": 39
+       },
+       "labelY": {
+        "type": "number",
+        "description": "Balloon centre relative to y."
+       },
+       "action": {
+        "type": "string",
+        "maxLength": 19,
+        "pattern": "^(none|sleep|applet:[0-9]+)$",
+        "description": "none, sleep or applet:<n>: 0 album, 1 controllers, 2 Mii editor, 3 and up the page of user n - 3."
+       },
+       "sounds": {
+        "type": "object",
+        "properties": {
+         "cursor": {
+          "$ref": "#/$defs/clip"
+         },
+         "decide": {
+          "$ref": "#/$defs/clip"
+         }
+        },
+        "required": [],
+        "additionalProperties": false
+       }
+      },
+      "required": [
+       "name",
+       "type",
+       "x",
+       "y",
+       "icon",
+       "color",
+       "action"
+      ],
+      "additionalProperties": false,
+      "description": "Round button; x, y is the centre."
+     },
+     {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string",
+        "description": "Pane name in the stock layout; names the element in an editor."
+       },
+       "type": {
+        "const": "playerLights"
+       },
+       "x": {
+        "type": "number"
+       },
+       "y": {
+        "type": "number"
+       },
+       "onColor": {
+        "$ref": "#/$defs/colorName"
+       },
+       "glowColor": {
+        "$ref": "#/$defs/colorName"
+       },
+       "offColor": {
+        "$ref": "#/$defs/colorName"
+       },
+       "fades": {
+        "type": "array",
+        "maxItems": 8,
+        "uniqueItems": true,
+        "items": {
+         "type": "string"
+        },
+        "description": "Names from animations.fades."
+       }
+      },
+      "required": [
+       "name",
+       "type",
+       "x",
+       "y",
+       "onColor",
+       "glowColor",
+       "offColor"
+      ],
+      "additionalProperties": false,
+      "description": "Player number lights."
+     },
+     {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string",
+        "description": "Pane name in the stock layout; names the element in an editor."
+       },
+       "type": {
+        "const": "controller"
+       },
+       "x": {
+        "type": "number"
+       },
+       "y": {
+        "type": "number"
+       },
+       "color": {
+        "$ref": "#/$defs/colorName"
+       },
+       "fades": {
+        "type": "array",
+        "maxItems": 8,
+        "uniqueItems": true,
+        "items": {
+         "type": "string"
+        },
+        "description": "Names from animations.fades."
+       }
+      },
+      "required": [
+       "name",
+       "type",
+       "x",
+       "y",
+       "color"
+      ],
+      "additionalProperties": false,
+      "description": "Icon of the controller in use."
+     },
+     {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string",
+        "description": "Pane name in the stock layout; names the element in an editor."
+       },
+       "type": {
+        "const": "hints"
+       },
+       "x": {
+        "type": "number"
+       },
+       "y": {
+        "type": "number"
+       },
+       "color": {
+        "$ref": "#/$defs/colorName"
+       },
+       "text": {
+        "type": "object",
+        "properties": {
+         "options": {
+          "type": "string",
+          "maxLength": 31
+         },
+         "ok": {
+          "type": "string",
+          "maxLength": 31
+         },
+         "close": {
+          "type": "string",
+          "maxLength": 31
+         },
+         "back": {
+          "type": "string",
+          "maxLength": 31
+         }
+        },
+        "required": [],
+        "additionalProperties": false
+       },
+       "fades": {
+        "type": "array",
+        "maxItems": 8,
+        "uniqueItems": true,
+        "items": {
+         "type": "string"
+        },
+        "description": "Names from animations.fades."
+       }
+      },
+      "required": [
+       "name",
+       "type",
+       "x",
+       "y",
+       "color",
+       "text"
+      ],
+      "additionalProperties": false,
+      "description": "Button hints; x is the right edge."
+     },
+     {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string",
+        "description": "Pane name in the stock layout; names the element in an editor."
+       },
+       "type": {
+        "const": "mask"
+       },
+       "fades": {
+        "type": "array",
+        "maxItems": 8,
+        "uniqueItems": true,
+        "items": {
+         "type": "string"
+        },
+        "description": "Names from animations.fades."
+       },
+       "color": {
+        "$ref": "#/$defs/colorName"
+       },
+       "alpha": {
+        "type": "string",
+        "description": "A name from \"alphas\"."
+       }
+      },
+      "required": [
+       "name",
+       "type",
+       "color",
+       "alpha"
+      ],
+      "additionalProperties": false,
+      "description": "Darkens the screen below."
+     },
+     {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string",
+        "description": "Pane name in the stock layout; names the element in an editor."
+       },
+       "type": {
+        "const": "fader"
+       },
+       "color": {
+        "$ref": "#/$defs/colorName"
+       }
+      },
+      "required": [
+       "name",
+       "type",
+       "color"
+      ],
+      "additionalProperties": false,
+      "description": "Covers the options screen with \"animations.fader\" before a document opens and after it closes. Put it last."
+     },
+     {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string",
+        "description": "Pane name in the stock layout; names the element in an editor."
+       },
+       "type": {
+        "const": "plate"
+       },
+       "fades": {
+        "type": "array",
+        "maxItems": 8,
+        "uniqueItems": true,
+        "items": {
+         "type": "string"
+        },
+        "description": "Names from animations.fades."
+       },
+       "x": {
+        "type": "number"
+       },
+       "y": {
+        "type": "number"
+       },
+       "w": {
+        "type": "number"
+       },
+       "h": {
+        "type": "number"
+       },
+       "color": {
+        "$ref": "#/$defs/colorName"
+       }
+      },
+      "required": [
+       "name",
+       "type",
+       "x",
+       "y",
+       "w",
+       "h",
+       "color"
+      ],
+      "additionalProperties": false,
+      "description": "Flat rectangle; x, y is the top left."
+     },
+     {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string",
+        "description": "Pane name in the stock layout; names the element in an editor."
+       },
+       "type": {
+        "const": "titleHeader"
+       },
+       "fades": {
+        "type": "array",
+        "maxItems": 8,
+        "uniqueItems": true,
+        "items": {
+         "type": "string"
+        },
+        "description": "Names from animations.fades."
+       },
+       "x": {
+        "type": "number"
+       },
+       "y": {
+        "type": "number"
+       },
+       "iconSize": {
+        "type": "number"
+       },
+       "color": {
+        "$ref": "#/$defs/colorName"
+       },
+       "subColor": {
+        "$ref": "#/$defs/colorName"
+       },
+       "errorColor": {
+        "$ref": "#/$defs/colorName",
+        "description": "Symbol of a missing icon."
+       },
+       "errorBgColor": {
+        "$ref": "#/$defs/colorName"
+       },
+       "textX": {
+        "type": "number",
+        "description": "From x."
+       },
+       "textWidth": {
+        "type": "number"
+       },
+       "titleY": {
+        "type": "number",
+        "description": "Centre, from y."
+       },
+       "titleSize": {
+        "type": "integer"
+       },
+       "infoY": {
+        "type": "number",
+        "description": "Centre, from y."
+       },
+       "infoSize": {
+        "type": "integer"
+       },
+       "infoGap": {
+        "type": "number"
+       },
+       "versionPrefix": {
+        "type": "string",
+        "maxLength": 15
+       },
+       "separator": {
+        "type": "string",
+        "maxLength": 7
+       }
+      },
+      "required": [
+       "name",
+       "type",
+       "x",
+       "y",
+       "iconSize",
+       "color",
+       "subColor",
+       "errorColor",
+       "errorBgColor",
+       "textX",
+       "textWidth",
+       "titleY",
+       "titleSize",
+       "infoY",
+       "infoSize"
+      ],
+      "additionalProperties": false,
+      "description": "Icon, name, version and publisher of the title; x, y is the top left of the icon. Longer names scroll. Bake again after changing a size."
+     },
+     {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string",
+        "description": "Pane name in the stock layout; names the element in an editor."
+       },
+       "type": {
+        "const": "line"
+       },
+       "fades": {
+        "type": "array",
+        "maxItems": 8,
+        "uniqueItems": true,
+        "items": {
+         "type": "string"
+        },
+        "description": "Names from animations.fades."
+       },
+       "x": {
+        "type": "number"
+       },
+       "y": {
+        "type": "number"
+       },
+       "w": {
+        "type": "number"
+       },
+       "color": {
+        "$ref": "#/$defs/colorName"
+       }
+      },
+      "required": [
+       "name",
+       "type",
+       "x",
+       "y",
+       "w",
+       "color"
+      ],
+      "additionalProperties": false,
+      "description": "Line one unit high."
+     },
+     {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string",
+        "description": "Pane name in the stock layout; names the element in an editor."
+       },
+       "type": {
+        "const": "navDelimiter"
+       },
+       "fades": {
+        "type": "array",
+        "maxItems": 8,
+        "uniqueItems": true,
+        "items": {
+         "type": "string"
+        },
+        "description": "Names from animations.fades."
+       },
+       "x": {
+        "type": "number"
+       },
+       "y": {
+        "type": "number"
+       },
+       "w": {
+        "type": "number"
+       },
+       "h": {
+        "type": "number"
+       },
+       "color": {
+        "$ref": "#/$defs/colorName"
+       }
+      },
+      "required": [
+       "name",
+       "type",
+       "x",
+       "y",
+       "w",
+       "h",
+       "color"
+      ],
+      "additionalProperties": false,
+      "description": "Vertical line that fades in at the top. Bake again after changing it."
+     },
+     {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string",
+        "description": "Pane name in the stock layout; names the element in an editor."
+       },
+       "type": {
+        "const": "nav"
+       },
+       "fades": {
+        "type": "array",
+        "maxItems": 8,
+        "uniqueItems": true,
+        "items": {
+         "type": "string"
+        },
+        "description": "Names from animations.fades."
+       },
+       "x": {
+        "type": "number"
+       },
+       "y": {
+        "type": "number"
+       },
+       "w": {
+        "type": "number"
+       },
+       "h": {
+        "type": "number"
+       },
+       "pitch": {
+        "type": "number"
+       },
+       "textX": {
+        "type": "number"
+       },
+       "textSize": {
+        "type": "integer"
+       },
+       "color": {
+        "$ref": "#/$defs/colorName"
+       },
+       "currentColor": {
+        "$ref": "#/$defs/colorName"
+       },
+       "focusColor": {
+        "$ref": "#/$defs/colorName"
+       },
+       "accent": {
+        "type": "object",
+        "properties": {
+         "x": {
+          "type": "number"
+         },
+         "w": {
+          "type": "number"
+         },
+         "h": {
+          "type": "number"
+         }
+        },
+        "required": [],
+        "additionalProperties": false,
+        "description": "Bar beside the current entry."
+       },
+       "repeatDelay": {
+        "type": "number",
+        "description": "Frames before a held direction repeats."
+       },
+       "repeatPeriod": {
+        "type": "number",
+        "description": "Frames between repeats."
+       },
+       "sounds": {
+        "type": "object",
+        "properties": {
+         "cursor": {
+          "$ref": "#/$defs/clip"
+         },
+         "cursorRepeat": {
+          "$ref": "#/$defs/clip"
+         },
+         "decide": {
+          "$ref": "#/$defs/clip"
+         }
+        },
+        "required": [],
+        "additionalProperties": false
+       },
+       "items": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 8,
+        "items": {
+         "type": "object",
+         "properties": {
+          "name": {
+           "type": "string",
+           "description": "Pane name in the stock layout; names the element in an editor."
+          },
+          "text": {
+           "type": "string",
+           "maxLength": 47
+          },
+          "page": {
+           "type": "array",
+           "maxItems": 12,
+           "items": {
+            "$ref": "#/$defs/pageItem"
+           },
+           "description": "Must fit the height of the content element; pages do not scroll."
+          }
+         },
+         "required": [
+          "name",
+          "text",
+          "page"
+         ],
+         "additionalProperties": false
+        }
+       }
+      },
+      "required": [
+       "name",
+       "type",
+       "x",
+       "y",
+       "w",
+       "h",
+       "pitch",
+       "textSize",
+       "color",
+       "currentColor",
+       "focusColor",
+       "items"
+      ],
+      "additionalProperties": false,
+      "description": "Navigation of an options screen; x, y is the top left of the first entry. Exactly one per options layout. Bake again after changing a text."
+     },
+     {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string",
+        "description": "Pane name in the stock layout; names the element in an editor."
+       },
+       "type": {
+        "const": "content"
+       },
+       "fades": {
+        "type": "array",
+        "maxItems": 8,
+        "uniqueItems": true,
+        "items": {
+         "type": "string"
+        },
+        "description": "Names from animations.fades."
+       },
+       "x": {
+        "type": "number"
+       },
+       "y": {
+        "type": "number"
+       },
+       "w": {
+        "type": "number"
+       },
+       "h": {
+        "type": "number"
+       },
+       "color": {
+        "$ref": "#/$defs/colorName"
+       },
+       "subColor": {
+        "$ref": "#/$defs/colorName"
+       },
+       "lineColor": {
+        "$ref": "#/$defs/colorName"
+       },
+       "focusColor": {
+        "$ref": "#/$defs/colorName"
+       },
+       "cardColor": {
+        "$ref": "#/$defs/colorName"
+       },
+       "buttonHeight": {
+        "type": "number"
+       },
+       "textX": {
+        "type": "number"
+       },
+       "buttonSize": {
+        "type": "integer"
+       },
+       "textSize": {
+        "type": "integer"
+       },
+       "asideSize": {
+        "type": "integer"
+       },
+       "spacing": {
+        "type": "object",
+        "properties": {
+         "top": {
+          "type": "number",
+          "description": "Above the first item."
+         },
+         "aside": {
+          "type": "number",
+          "description": "Between a button and its aside."
+         },
+         "afterAside": {
+          "type": "number"
+         },
+         "card": {
+          "type": "number",
+          "description": "Below a card."
+         },
+         "text": {
+          "type": "number",
+          "description": "Above a paragraph."
+         }
+        },
+        "required": [],
+        "additionalProperties": false
+       },
+       "sounds": {
+        "type": "object",
+        "properties": {
+         "cursor": {
+          "$ref": "#/$defs/clip"
+         },
+         "cursorRepeat": {
+          "$ref": "#/$defs/clip"
+         },
+         "decide": {
+          "$ref": "#/$defs/clip"
+         }
+        },
+        "required": [],
+        "additionalProperties": false
+       }
+      },
+      "required": [
+       "name",
+       "type",
+       "x",
+       "y",
+       "w",
+       "h",
+       "color",
+       "subColor",
+       "lineColor",
+       "focusColor",
+       "cardColor",
+       "buttonSize",
+       "textSize",
+       "asideSize"
+      ],
+      "additionalProperties": false,
+      "description": "Page of the current navigation entry. Exactly one per options layout. Bake again after changing a size."
+     },
+     {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string",
+        "description": "Pane name in the stock layout; names the element in an editor."
+       },
+       "type": {
+        "const": "dialog"
+       },
+       "x": {
+        "type": "number",
+        "description": "Centre."
+       },
+       "y": {
+        "type": "number",
+        "description": "Centre."
+       },
+       "w": {
+        "type": "number"
+       },
+       "minHeight": {
+        "type": "number"
+       },
+       "maxHeight": {
+        "type": "number",
+        "description": "The height follows the text between these two."
+       },
+       "color": {
+        "$ref": "#/$defs/colorName"
+       },
+       "textColor": {
+        "$ref": "#/$defs/colorName"
+       },
+       "lineColor": {
+        "$ref": "#/$defs/colorName",
+        "description": "Lines around the buttons, and the turning icon."
+       },
+       "buttonColor": {
+        "$ref": "#/$defs/colorName"
+       },
+       "focusColor": {
+        "$ref": "#/$defs/colorName"
+       },
+       "textSize": {
+        "type": "integer"
+       },
+       "textWidth": {
+        "type": "number",
+        "description": "Text wraps here."
+       },
+       "margin": {
+        "type": "number",
+        "description": "Above and below the content."
+       },
+       "buttonHeight": {
+        "type": "number"
+       },
+       "buttonSize": {
+        "type": "integer",
+        "description": "Text size."
+       },
+       "loading": {
+        "type": "object",
+        "properties": {
+         "size": {
+          "type": "number"
+         },
+         "gap": {
+          "type": "number",
+          "description": "Below the text."
+         },
+         "turnFrames": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 160,
+          "multipleOf": 2
+         }
+        },
+        "required": [
+         "size",
+         "gap",
+         "turnFrames"
+        ],
+        "additionalProperties": false
+       },
+       "icon": {
+        "type": "object",
+        "description": "Dialogs with the content \"icon\".",
+        "properties": {
+         "size": {
+          "type": "number"
+         },
+         "textWidth": {
+          "type": "number",
+          "description": "Column of the text, at the right edge."
+         },
+         "color": {
+          "$ref": "#/$defs/colorName",
+          "description": "While the title has no picture."
+         }
+        },
+        "required": [
+         "size",
+         "textWidth",
+         "color"
+        ],
+        "additionalProperties": false
+       },
+       "asideSize": {
+        "type": "integer",
+        "description": "Text size of \"aside\"."
+       },
+       "asideColor": {
+        "$ref": "#/$defs/colorName"
+       },
+       "optionHeight": {
+        "type": "number",
+        "description": "Buttons of kind \"option\"."
+       },
+       "progress": {
+        "type": "object",
+        "properties": {
+         "gap": {
+          "type": "number",
+          "description": "Below the text."
+         },
+         "rowHeight": {
+          "type": "number",
+          "description": "The bar is centred in this row; the time follows it."
+         },
+         "w": {
+          "type": "number"
+         },
+         "h": {
+          "type": "number"
+         },
+         "color": {
+          "$ref": "#/$defs/colorName"
+         },
+         "fillColor": {
+          "$ref": "#/$defs/colorName"
+         },
+         "iconSize": {
+          "type": "number"
+         },
+         "sideGap": {
+          "type": "number",
+          "description": "From the bar to the icon and to the percentage."
+         },
+         "textSize": {
+          "type": "integer"
+         },
+         "texts": {
+          "type": "object",
+          "properties": {
+           "percent": {
+            "type": "string",
+            "maxLength": 31
+           },
+           "paused": {
+            "type": "string",
+            "maxLength": 31
+           },
+           "hour": {
+            "type": "string",
+            "maxLength": 31
+           },
+           "hours": {
+            "type": "string",
+            "maxLength": 31
+           },
+           "minute": {
+            "type": "string",
+            "maxLength": 31
+           },
+           "minutes": {
+            "type": "string",
+            "maxLength": 31
+           }
+          },
+          "required": [
+           "percent",
+           "paused",
+           "hour",
+           "hours",
+           "minute",
+           "minutes"
+          ],
+          "additionalProperties": false,
+          "description": "Joined with the numbers."
+         }
+        },
+        "required": [
+         "gap",
+         "rowHeight",
+         "w",
+         "h",
+         "color",
+         "fillColor",
+         "iconSize",
+         "sideGap",
+         "textSize",
+         "texts"
+        ],
+        "additionalProperties": false,
+        "description": "Content \"progress\"."
+       },
+       "exButton": {
+        "type": "object",
+        "properties": {
+         "w": {
+          "type": "number"
+         },
+         "h": {
+          "type": "number"
+         },
+         "color": {
+          "$ref": "#/$defs/colorName"
+         },
+         "textSize": {
+          "type": "integer"
+         },
+         "above": {
+          "type": "number"
+         },
+         "below": {
+          "type": "number"
+         },
+         "contentMargin": {
+          "type": "number",
+          "description": "Added above the content."
+         }
+        },
+        "required": [
+         "w",
+         "h",
+         "color",
+         "textSize",
+         "above",
+         "below",
+         "contentMargin"
+        ],
+        "additionalProperties": false,
+        "description": "Buttons of kind \"ex\"."
+       },
+       "check": {
+        "type": "object",
+        "properties": {
+         "size": {
+          "type": "number"
+         },
+         "gap": {
+          "type": "number"
+         },
+         "textSize": {
+          "type": "integer"
+         },
+         "color": {
+          "$ref": "#/$defs/colorName"
+         },
+         "lineColor": {
+          "$ref": "#/$defs/colorName"
+         },
+         "checkedColor": {
+          "$ref": "#/$defs/colorName"
+         },
+         "markColor": {
+          "$ref": "#/$defs/colorName"
+         },
+         "shadeColor": {
+          "$ref": "#/$defs/colorName"
+         },
+         "shadeAlpha": {
+          "type": "string",
+          "description": "A name from \"alphas\"."
+         }
+        },
+        "required": [
+         "size",
+         "gap",
+         "textSize",
+         "color",
+         "lineColor",
+         "checkedColor",
+         "markColor",
+         "shadeColor",
+         "shadeAlpha"
+        ],
+        "additionalProperties": false,
+        "description": "Buttons of kind \"check\"."
+       }
+      },
+      "required": [
+       "name",
+       "type",
+       "x",
+       "y",
+       "w",
+       "minHeight",
+       "maxHeight",
+       "color",
+       "textColor",
+       "lineColor",
+       "buttonColor",
+       "focusColor",
+       "textSize",
+       "textWidth",
+       "margin",
+       "buttonHeight",
+       "buttonSize",
+       "loading",
+       "icon",
+       "asideSize",
+       "asideColor",
+       "optionHeight",
+       "progress",
+       "exButton",
+       "check"
+      ],
+      "additionalProperties": false,
+      "description": "Window that every entry of \"dialogs\" uses. Exactly one per dialogs layout. Bake again after changing a size or a text."
+     },
+     {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "type": {
+        "const": "userSelect"
+       },
+       "header": {
+        "type": "string",
+        "maxLength": 95
+       },
+       "skip": {
+        "type": "string",
+        "maxLength": 23
+       },
+       "color": {
+        "$ref": "#/$defs/colorName"
+       },
+       "textColor": {
+        "$ref": "#/$defs/colorName"
+       },
+       "discColor": {
+        "$ref": "#/$defs/colorName"
+       },
+       "sheetY": {
+        "type": "number"
+       },
+       "headerY": {
+        "type": "number"
+       },
+       "headerSize": {
+        "type": "number"
+       },
+       "usersY": {
+        "type": "number",
+        "description": "Centre of the row of users; each tile is centred on it."
+       },
+       "tile": {
+        "type": "number"
+       },
+       "gap": {
+        "type": "number"
+       },
+       "picture": {
+        "type": "number"
+       },
+       "pictureDy": {
+        "type": "number"
+       },
+       "nameDy": {
+        "type": "number"
+       },
+       "nameSize": {
+        "type": "number"
+       },
+       "nameWidth": {
+        "type": "number"
+       },
+       "cursorW": {
+        "type": "number"
+       },
+       "cursorH": {
+        "type": "number"
+       },
+       "scrollDelay": {
+        "type": "number"
+       },
+       "scrollSpeed": {
+        "type": "number"
+       },
+       "scrollGap": {
+        "type": "number"
+       },
+       "skipRaise": {
+        "type": "number",
+        "description": "How much higher the header and the users are when Skip is offered."
+       },
+       "skipY": {
+        "type": "number"
+       },
+       "skipW": {
+        "type": "number"
+       },
+       "skipH": {
+        "type": "number"
+       },
+       "skipSize": {
+        "type": "number"
+       },
+       "add": {
+        "type": "object",
+        "description": "The add user button after the users, and the spacer before them that balances it.",
+        "properties": {
+         "disc": {
+          "type": "number"
+         },
+         "icon": {
+          "type": "number"
+         },
+         "w": {
+          "type": "number"
+         },
+         "cursor": {
+          "type": "number"
+         },
+         "max": {
+          "type": "number"
+         },
+         "spacer": {
+          "type": "number"
+         },
+         "spacerTight": {
+          "type": "number"
+         },
+         "color": {
+          "$ref": "#/$defs/colorName"
+         }
+        },
+        "additionalProperties": false
+       }
+      },
+      "required": [
+       "type"
+      ],
+      "additionalProperties": false
+     }
+    ]
+   }
+  },
+  "animations": {
+   "type": "object",
+   "properties": {
+    "fades": {
+     "type": "array",
+     "maxItems": 8,
+     "description": "Opacity while the screen opens and closes. Elements name the fades they follow; several are multiplied.",
+     "items": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string",
+        "maxLength": 19
+       },
+       "in": {
+        "$ref": "#/$defs/curve"
+       },
+       "out": {
+        "$ref": "#/$defs/curve"
+       }
+      },
+      "required": [
+       "name",
+       "in",
+       "out"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "page": {
+     "type": "object",
+     "properties": {
+      "in": {
+       "$ref": "#/$defs/curve"
+      },
+      "out": {
+       "$ref": "#/$defs/curve"
+      }
+     },
+     "required": [
+      "in",
+      "out"
+     ],
+     "additionalProperties": false,
+     "description": "Page change: the old page plays out, then the new one in."
+    },
+    "cursor": {
+     "type": "object",
+     "properties": {
+      "in": {
+       "$ref": "#/$defs/curve"
+      },
+      "out": {
+       "$ref": "#/$defs/curve"
+      }
+     },
+     "required": [
+      "in",
+      "out"
+     ],
+     "additionalProperties": false,
+     "description": "Cursor line where the cursor arrives and where it left."
+    },
+    "base": {
+     "type": "object",
+     "properties": {
+      "in": {
+       "$ref": "#/$defs/curve"
+      },
+      "out": {
+       "$ref": "#/$defs/curve"
+      }
+     },
+     "required": [
+      "in",
+      "out"
+     ],
+     "additionalProperties": false,
+     "description": "Button base, like cursor."
+    },
+    "accent": {
+     "type": "object",
+     "properties": {
+      "in": {
+       "$ref": "#/$defs/curve"
+      },
+      "out": {
+       "$ref": "#/$defs/curve"
+      }
+     },
+     "required": [
+      "in",
+      "out"
+     ],
+     "additionalProperties": false,
+     "description": "Bar of the current navigation entry."
+    },
+    "touch": {
+     "type": "object",
+     "properties": {
+      "in": {
+       "$ref": "#/$defs/curve"
+      },
+      "out": {
+       "$ref": "#/$defs/curve"
+      }
+     },
+     "required": [
+      "in",
+      "out"
+     ],
+     "additionalProperties": false,
+     "description": "Opacity of the highlight below a finger."
+    },
+    "decide": {
+     "$ref": "#/$defs/curve",
+     "description": "Opacity of the highlight of a pressed button."
+    },
+    "limitX": {
+     "$ref": "#/$defs/curve",
+     "description": "Cursor offset in design units when it cannot move left or right; positive is the pressed direction."
+    },
+    "limitY": {
+     "$ref": "#/$defs/curve",
+     "description": "The same for up and down."
+    },
+    "state": {
+     "type": "object",
+     "properties": {
+      "in": {
+       "$ref": "#/$defs/curve"
+      },
+      "out": {
+       "$ref": "#/$defs/curve"
+      }
+     },
+     "required": [
+      "in",
+      "out"
+     ],
+     "additionalProperties": false,
+     "description": "Page of an options screen whose update state changes: the old items play out, then the new ones in. Also for items that come or go with the software."
+    },
+    "mask": {
+     "type": "object",
+     "properties": {
+      "in": {
+       "$ref": "#/$defs/curve"
+      },
+      "out": {
+       "$ref": "#/$defs/curve"
+      }
+     },
+     "required": [
+      "in",
+      "out"
+     ],
+     "additionalProperties": false,
+     "description": "Dialogs: the mask while a dialog opens and closes."
+    },
+    "window": {
+     "type": "object",
+     "properties": {
+      "in": {
+       "$ref": "#/$defs/curve"
+      },
+      "out": {
+       "$ref": "#/$defs/curve"
+      }
+     },
+     "required": [
+      "in",
+      "out"
+     ],
+     "additionalProperties": false,
+     "description": "Dialogs: the window, like mask."
+    },
+    "content": {
+     "type": "object",
+     "properties": {
+      "in": {
+       "$ref": "#/$defs/curve"
+      },
+      "out": {
+       "$ref": "#/$defs/curve"
+      }
+     },
+     "required": [
+      "in",
+      "out"
+     ],
+     "additionalProperties": false,
+     "description": "Dialogs: text and button, on top of window."
+    },
+    "loading": {
+     "$ref": "#/$defs/curve",
+     "description": "Dialogs: opacity of the turning icon after opening."
+    },
+    "download": {
+     "type": "object",
+     "properties": {
+      "in": {
+       "$ref": "#/$defs/curve"
+      },
+      "out": {
+       "$ref": "#/$defs/curve"
+      }
+     },
+     "required": [
+      "in",
+      "out"
+     ],
+     "additionalProperties": false,
+     "description": "Home: the download strip of a tile."
+    },
+    "delete": {
+     "type": "object",
+     "description": "Home: the tile of a deleted title.",
+     "properties": {
+      "opacity": {
+       "$ref": "#/$defs/curve"
+      },
+      "scale": {
+       "$ref": "#/$defs/curve"
+      }
+     },
+     "required": [
+      "opacity",
+      "scale"
+     ],
+     "additionalProperties": false
+    },
+    "icon": {
+     "type": "object",
+     "properties": {
+      "in": {
+       "$ref": "#/$defs/curve"
+      },
+      "out": {
+       "$ref": "#/$defs/curve"
+      }
+     },
+     "required": [
+      "in",
+      "out"
+     ],
+     "additionalProperties": false,
+     "description": "Dialogs: the small icon beside the progress bar."
+    },
+    "time": {
+     "type": "object",
+     "properties": {
+      "in": {
+       "$ref": "#/$defs/curve"
+      },
+      "out": {
+       "$ref": "#/$defs/curve"
+      }
+     },
+     "required": [
+      "in",
+      "out"
+     ],
+     "additionalProperties": false,
+     "description": "Dialogs: the text under the progress bar."
+    },
+    "check": {
+     "type": "object",
+     "properties": {
+      "in": {
+       "$ref": "#/$defs/curve"
+      },
+      "out": {
+       "$ref": "#/$defs/curve"
+      }
+     },
+     "required": [
+      "in",
+      "out"
+     ],
+     "additionalProperties": false,
+     "description": "Dialogs: size of the check mark."
+    },
+    "fader": {
+     "type": "object",
+     "properties": {
+      "in": {
+       "$ref": "#/$defs/curve"
+      },
+      "out": {
+       "$ref": "#/$defs/curve"
+      }
+     },
+     "required": [
+      "in",
+      "out"
+     ],
+     "additionalProperties": false,
+     "description": "Options: opacity of the fader. The document opens after \"in\"; \"out\" starts when it is closed."
+    },
+    "press": {
+     "type": "object",
+     "properties": {
+      "scale": {
+       "$ref": "#/$defs/curve"
+      },
+      "overlay": {
+       "$ref": "#/$defs/curve",
+       "description": "Opacity of FgMain over the tile."
+      }
+     },
+     "required": [],
+     "additionalProperties": false,
+     "description": "Home: a tile that is pressed."
+    },
+    "glow": {
+     "type": "object",
+     "properties": {
+      "opacity": {
+       "$ref": "#/$defs/curve"
+      },
+      "scale": {
+       "$ref": "#/$defs/curve"
+      }
+     },
+     "required": [],
+     "additionalProperties": false,
+     "description": "Home: the light over a title that starts, together with software.launch."
+    },
+    "playing": {
+     "type": "object",
+     "properties": {
+      "in": {
+       "type": "object",
+       "properties": {
+        "opacity": {
+         "$ref": "#/$defs/curve"
+        },
+        "scale": {
+         "$ref": "#/$defs/curve"
+        }
+       },
+       "required": [],
+       "additionalProperties": false
+      },
+      "out": {
+       "type": "object",
+       "properties": {
+        "opacity": {
+         "$ref": "#/$defs/curve"
+        },
+        "scale": {
+         "$ref": "#/$defs/curve"
+        }
+       },
+       "required": [],
+       "additionalProperties": false
+      },
+      "bob": {
+       "type": "object",
+       "properties": {
+        "delay": {
+         "type": "number",
+         "description": "Frames from one user icon to the next."
+        },
+        "frames": {
+         "type": "array",
+         "minItems": 5,
+         "maxItems": 5,
+         "items": {
+          "type": "number"
+         },
+         "description": "Length of the loop with 0 to 4 users."
+        },
+        "scaleX": {
+         "$ref": "#/$defs/curve"
+        },
+        "scaleY": {
+         "$ref": "#/$defs/curve"
+        },
+        "up": {
+         "$ref": "#/$defs/curve",
+         "description": "Offset in design units; positive is up."
+        }
+       },
+       "required": [],
+       "additionalProperties": false,
+       "description": "User icons, again and again."
+      }
+     },
+     "required": [],
+     "additionalProperties": false,
+     "description": "Home: the balloon on the running title."
+    },
+    "software": {
+     "type": "object",
+     "properties": {
+      "launch": {
+       "type": "object",
+       "properties": {
+        "opacity": {
+         "$ref": "#/$defs/curve"
+        },
+        "scale": {
+         "$ref": "#/$defs/curve"
+        }
+       },
+       "required": [],
+       "additionalProperties": false,
+       "description": "Black, before a title starts."
+      },
+      "back": {
+       "type": "object",
+       "properties": {
+        "opacity": {
+         "$ref": "#/$defs/curve"
+        },
+        "scale": {
+         "$ref": "#/$defs/curve"
+        }
+       },
+       "required": [],
+       "additionalProperties": false,
+       "description": "Black, after it."
+      },
+      "resume": {
+       "type": "object",
+       "properties": {
+        "opacity": {
+         "$ref": "#/$defs/curve"
+        },
+        "scale": {
+         "$ref": "#/$defs/curve"
+        }
+       },
+       "required": [],
+       "additionalProperties": false,
+       "description": "The last picture of the software, before it comes back. Black when there is none."
+      },
+      "home": {
+       "type": "object",
+       "properties": {
+        "opacity": {
+         "$ref": "#/$defs/curve"
+        },
+        "scale": {
+         "$ref": "#/$defs/curve"
+        }
+       },
+       "required": [],
+       "additionalProperties": false,
+       "description": "That picture, after the HOME button."
+      }
+     },
+     "required": [],
+     "additionalProperties": false,
+     "description": "Home: what covers the screen on the way to software and back."
+    },
+    "sheet": {
+     "type": "object",
+     "properties": {
+      "in": {
+       "$ref": "#/$defs/curve"
+      },
+      "out": {
+       "$ref": "#/$defs/curve"
+      }
+     },
+     "required": [
+      "in",
+      "out"
+     ],
+     "additionalProperties": false,
+     "description": "User selection: opacity of the sheet."
+    },
+    "offsetY": {
+     "type": "object",
+     "properties": {
+      "in": {
+       "$ref": "#/$defs/curve"
+      },
+      "out": {
+       "$ref": "#/$defs/curve"
+      }
+     },
+     "required": [
+      "in",
+      "out"
+     ],
+     "additionalProperties": false,
+     "description": "User selection: how far it sits below its place."
+    }
+   },
+   "required": [],
+   "additionalProperties": false,
+   "description": "Times are frames at 60 per second. A missing curve jumps to its end."
+  },
+  "dialogs": {
+   "type": "array",
+   "minItems": 1,
+   "maxItems": 64,
+   "description": "Texts of the dialogs. The menu opens them by name.",
+   "items": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 63
+     },
+     "text": {
+      "type": "string",
+      "maxLength": 319,
+      "description": "\\n breaks the line; longer lines wrap."
+     },
+     "aside": {
+      "type": "string",
+      "maxLength": 159,
+      "description": "Smaller text below \"text\"."
+     },
+     "content": {
+      "enum": [
+       "loading",
+       "progress",
+       "icon"
+      ],
+      "description": "What is shown below the text. icon: the icon of the title, left of the text."
+     },
+     "textHeight": {
+      "type": "number",
+      "description": "Height of the text, which is centred in it. Without it the height follows the text."
+     },
+     "cursor": {
+      "type": "boolean",
+      "description": "false: the first press shows the cursor. Default true."
+     },
+     "buttons": {
+      "type": "array",
+      "maxItems": 4,
+      "description": "From top to bottom, left before right.",
+      "items": {
+       "type": "object",
+       "properties": {
+        "name": {
+         "type": "string",
+         "maxLength": 15,
+         "description": "The menu tells the buttons apart by it."
+        },
+        "kind": {
+         "enum": [
+          "bottom",
+          "left",
+          "right",
+          "option",
+          "check",
+          "ex",
+          "top"
+         ],
+         "description": "bottom: whole width; left, right: half each; option: tall row; check: row with a check box; ex: outlined button inside the content; top: whole width, above left and right."
+        },
+        "text": {
+         "type": "string",
+         "maxLength": 47
+        },
+        "default": {
+         "type": "boolean",
+         "description": "Has the cursor at first. Without one it is the last button."
+        },
+        "cancel": {
+         "type": "boolean",
+         "description": "B presses it."
+        }
+       },
+       "required": [
+        "name",
+        "kind",
+        "text"
+       ],
+       "additionalProperties": false
+      }
+     }
+    },
+    "required": [
+     "name",
+     "text",
+     "buttons"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ "required": [
+  "format",
+  "version",
+  "image",
+  "sprites",
+  "palette",
+  "cursor",
+  "elements"
+ ],
+ "additionalProperties": false,
+ "allOf": [
+  {
+   "if": {
+    "properties": {
+     "elements": {
+      "contains": {
+       "properties": {
+        "type": {
+         "const": "gameRow"
+        }
+       },
+       "required": [
+        "type"
+       ]
+      }
+     }
+    }
+   },
+   "then": {
+    "required": [
+     "balloon"
+    ]
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "elements": {
+      "contains": {
+       "properties": {
+        "type": {
+         "const": "nav"
+        }
+       },
+       "required": [
+        "type"
+       ]
+      }
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "elements": {
+      "contains": {
+       "properties": {
+        "type": {
+         "const": "content"
+        }
+       },
+       "required": [
+        "type"
+       ]
+      }
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "elements": {
+      "contains": {
+       "properties": {
+        "type": {
+         "const": "dialog"
+        }
+       },
+       "required": [
+        "type"
+       ]
+      }
+     }
+    }
+   },
+   "then": {
+    "required": [
+     "dialogs"
+    ]
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "elements": {
+      "contains": {
+       "properties": {
+        "type": {
+         "const": "userSelect"
+        }
+       },
+       "required": [
+        "type"
+       ]
+      }
+     }
+    }
+   },
+   "then": {
+    "required": [
+     "sounds",
+     "animations"
+    ]
+   }
+  }
+ ],
+ "$defs": {
+  "colorName": {
+   "type": "string",
+   "maxLength": 23,
+   "description": "A name from \"palette\"."
+  },
+  "clip": {
+   "type": "string",
+   "maxLength": 43,
+   "description": "A clip id from sfx.json."
+  },
+  "curve": {
+   "type": "array",
+   "minItems": 1,
+   "maxItems": 8,
+   "description": "Keys [frame, value, slope per frame], joined by Hermite curves. Two keys on one frame change the slope or value at once.",
+   "items": {
+    "type": "array",
+    "minItems": 3,
+    "maxItems": 3,
+    "items": {
+     "type": "number"
+    }
+   }
+  },
+  "pageItem": {
+   "oneOf": [
+    {
+     "type": "object",
+     "properties": {
+      "type": {
+       "const": "button"
+      },
+      "name": {
+       "type": "string",
+       "description": "Pane name in the stock layout; names the element in an editor."
+      },
+      "text": {
+       "type": "string",
+       "maxLength": 319
+      },
+      "when": {
+       "enum": [
+        "always",
+        "installed",
+        "missing",
+        "data",
+        "noData",
+        "update",
+        "redownload",
+        "downloading",
+        "applying"
+       ],
+       "description": "installed: the software is on the system or on the inserted game card. missing: it is not. data: there is something to delete. noData: only the icon is left. The others follow the update state of the title: update (none is running), redownload (the data is missing), downloading, applying (being installed)."
+      },
+      "action": {
+       "enum": [
+        "none",
+        "rename",
+        "update",
+        "support",
+        "important",
+        "ipnotices",
+        "delete",
+        "saveTransfer"
+       ],
+       "description": "none plays the invalid sound; rename asks for a new name; update looks for an update over the internet and starts it. support, important and ipnotices open that document of the title. delete removes the software, saveTransfer opens the transfer of its save data (not available on Switch 1)."
+      },
+      "prompt": {
+       "type": "string",
+       "maxLength": 47,
+       "description": "Header of the keyboard."
+      },
+      "maxLength": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 64,
+       "description": "Most characters of the new name."
+      },
+      "gap": {
+       "type": "number",
+       "description": "Space above, in place of the usual one from \"spacing\". The first item always starts at spacing.top."
+      }
+     },
+     "required": [
+      "type",
+      "text",
+      "action"
+     ],
+     "additionalProperties": false,
+     "description": "Buttons that follow each other share a line."
+    },
+    {
+     "type": "object",
+     "properties": {
+      "type": {
+       "const": "aside"
+      },
+      "name": {
+       "type": "string",
+       "description": "Pane name in the stock layout; names the element in an editor."
+      },
+      "text": {
+       "type": "string",
+       "maxLength": 319
+      },
+      "when": {
+       "enum": [
+        "always",
+        "installed",
+        "missing",
+        "data",
+        "noData",
+        "update",
+        "redownload",
+        "downloading",
+        "applying"
+       ],
+       "description": "installed: the software is on the system or on the inserted game card. missing: it is not. data: there is something to delete. noData: only the icon is left. The others follow the update state of the title: update (none is running), redownload (the data is missing), downloading, applying (being installed)."
+      },
+      "gap": {
+       "type": "number",
+       "description": "Space above, in place of the usual one from \"spacing\". The first item always starts at spacing.top."
+      }
+     },
+     "required": [
+      "type",
+      "text"
+     ],
+     "additionalProperties": false,
+     "description": "Small explanation below a button; wraps."
+    },
+    {
+     "type": "object",
+     "properties": {
+      "type": {
+       "const": "text"
+      },
+      "name": {
+       "type": "string",
+       "description": "Pane name in the stock layout; names the element in an editor."
+      },
+      "text": {
+       "type": "string",
+       "maxLength": 319
+      },
+      "when": {
+       "enum": [
+        "always",
+        "installed",
+        "missing",
+        "data",
+        "noData",
+        "update",
+        "redownload",
+        "downloading",
+        "applying"
+       ],
+       "description": "installed: the software is on the system or on the inserted game card. missing: it is not. data: there is something to delete. noData: only the icon is left. The others follow the update state of the title: update (none is running), redownload (the data is missing), downloading, applying (being installed)."
+      },
+      "gap": {
+       "type": "number",
+       "description": "Space above, in place of the usual one from \"spacing\". The first item always starts at spacing.top."
+      }
+     },
+     "required": [
+      "type",
+      "text"
+     ],
+     "additionalProperties": false,
+     "description": "Paragraph; wraps."
+    },
+    {
+     "type": "object",
+     "properties": {
+      "type": {
+       "const": "card"
+      },
+      "name": {
+       "type": "string",
+       "description": "Pane name in the stock layout; names the element in an editor."
+      },
+      "title": {
+       "type": "string",
+       "maxLength": 319
+      },
+      "switch": {
+       "type": "string",
+       "maxLength": 47,
+       "description": "Text for Nintendo Switch software."
+      },
+      "switch2": {
+       "type": "string",
+       "maxLength": 47,
+       "description": "Text for Nintendo Switch 2 software."
+      },
+      "when": {
+       "enum": [
+        "always",
+        "installed",
+        "missing",
+        "data",
+        "noData",
+        "update",
+        "redownload",
+        "downloading",
+        "applying"
+       ],
+       "description": "installed: the software is on the system or on the inserted game card. missing: it is not. data: there is something to delete. noData: only the icon is left. The others follow the update state of the title: update (none is running), redownload (the data is missing), downloading, applying (being installed)."
+      },
+      "gap": {
+       "type": "number",
+       "description": "Space above, in place of the usual one from \"spacing\". The first item always starts at spacing.top."
+      }
+     },
+     "required": [
+      "type",
+      "title",
+      "switch",
+      "switch2"
+     ],
+     "additionalProperties": false,
+     "description": "Software type card."
+    }
+   ]
+  }
+ }
+}

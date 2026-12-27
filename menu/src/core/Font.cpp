@@ -242,35 +242,17 @@ namespace Font {
             }
             Log::Line("[menu] Icon atlas: %dx%d @ %.0fpx", s_state.atlases[2].w, s_state.atlases[2].h, s_state.atlases[2].px);
 
+            /* The atlases hold everything drawing needs. Keeping the files (2MB+)
+               resident would eat into the 60MB menu heap. */
+            free(s_state.latinOwned);
+            free(s_state.iconOwned);
+            s_state.latinOwned = nullptr;
+            s_state.iconOwned = nullptr;
+            s_state.latinData = nullptr;
+            s_state.iconData = nullptr;
+
             s_state.isInitialized = true;
             return true;
-        }
-
-        /// @brief Reload system fonts (theme/content change).
-        void Refresh() {
-            if (!s_state.isInitialized)
-                return;
-
-            static const float big[] = { 64.0f, 56.0f, 48.0f, 40.0f };
-            static const float sml[] = { 48.0f, 40.0f, 32.0f };
-            static const AtlasSize textSizes[] = {
-                { 512, 256 }, { 512, 384 }, { 512, 512 },
-                { 1024, 256 }, { 1024, 384 }, { 1024, 512 }, { 1024, 768 }, { 1024, 1024 },
-            };
-            static const AtlasSize iconSizes[] = {
-                { 512, 512 }, { 1024, 256 }, { 1024, 384 }, { 1024, 512 },
-                { 1024, 768 }, { 1024, 1024 },
-            };
-
-            if (s_state.atlases[0].ok)
-                BakeAndUpload(&s_state.atlases[0], s_state.latinData, big, 4,
-                              textSizes, (int)(sizeof(textSizes) / sizeof(textSizes[0])));
-            if (s_state.atlases[1].ok)
-                BakeAndUpload(&s_state.atlases[1], s_state.latinData, big, 4,
-                              textSizes, (int)(sizeof(textSizes) / sizeof(textSizes[0])));
-            if (s_state.atlases[2].ok)
-                BakeAndUpload(&s_state.atlases[2], s_state.iconData, sml, 3,
-                              iconSizes, (int)(sizeof(iconSizes) / sizeof(iconSizes[0])));
         }
 
         /// @brief Whether font rendering is usable.

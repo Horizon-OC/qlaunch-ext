@@ -18,7 +18,7 @@ extern "C" {
     /* Fake TID for the title. Optional, but reccomended. Must have upper high bit set */
     QLAUNCH_HOOK unsigned long long TitleTid(int index);
 
-    /* Donor title ID */
+    /* Donor title ID; 0 = choose one */
     QLAUNCH_HOOK unsigned long long TitleDonor(int index);
 
     /* The NRO to boot */

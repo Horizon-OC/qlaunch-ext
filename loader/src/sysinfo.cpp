@@ -64,6 +64,23 @@ namespace sysinfo {
         return (int)loaded;
     }
 
+    int AccountName(AccountUid uid, char *out, unsigned cap) {
+        if (!out || !cap)
+            return -1;
+        out[0] = '\0';
+
+        AccountProfile prof{};
+        if (R_FAILED(accountGetProfile(&prof, uid)))
+            return -1;
+
+        AccountProfileBase base{};
+        Result rc = accountProfileGet(&prof, nullptr, &base);
+        accountProfileClose(&prof);
+        if (R_FAILED(rc))
+            return -1;
+        return snprintf(out, cap, "%.*s", (int)sizeof(base.nickname), base.nickname);
+    }
+
     Result TimeNow(u64 *ts) {
         /* Validate timestamp pointer */
         if (!ts)

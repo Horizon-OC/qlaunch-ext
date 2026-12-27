@@ -23,13 +23,14 @@ constexpr int kChunkCount = 30;
 constexpr int kTitlesFileCap = 65536;
 
 /// @brief Maximum custom title name bytes (swkbd caps input well below this).
-constexpr int kCustomNameBytes = 128;
+constexpr int kCustomNameBytes = 192;
 
 struct Entry {
     u64 tid = 0;
     char name[0x201] = {0};
     bool gamecard = false;
     bool ejected = false;
+    int mark = titles::Mark_None;
     u64 seq = 0;
 };
 
@@ -43,6 +44,44 @@ Entry s_list[kMaxTitles];
 int s_count = 0;
 CustomName s_customNames[kMaxTitles];
 int s_customCount = 0;
+
+/// @brief The symbol qlaunch shows before the title (0x6c3210, 0x6d0120).
+int MarkOf(const NsApplicationView &view) {
+    constexpr u64 kNoCardTitle = 0x010040600C5CE000; /* qlaunch leaves this one out */
+    const u32 flags = view.flags;
+    auto has = [flags](int bit) { return (flags & BIT(bit)) != 0; };
+    const bool busy = has(5) || has(17);          /* downloading, installing */
+    const bool commits = flags & 0x8104C000;      /* an update waits */
+    const bool card = has(27) && has(26), noCard = has(27) && !has(26);
+    const bool loaded = has(25);
+    auto promoted = [&view] {
+        NsPromotionInfo info{};
+        return R_SUCCEEDED(nsGetPromotionInfo(&info, view.application_id, AccountUid{})) && (info.flags & 5);
+    };
+
+    if (has(28))
+        return titles::Mark_None; /* another symbol; when it shows was not traced */
+    if (has(13))
+        return titles::Mark_Attention;
+    if (!has(22)) {
+        if (has(6) && !has(7) && !has(4) && !loaded)
+            return titles::Mark_None; /* a removed game card has its own picture */
+        if (has(4) && card && !loaded && !promoted())
+            return titles::Mark_CardNotLoaded;
+        if (has(0) && !has(1) && !noCard && view.application_id != kNoCardTitle) {
+            if (!promoted())
+                return titles::Mark_CardNotLoaded;
+            if (!commits && !busy)
+                return titles::Mark_Cloud;
+        }
+    }
+    if (has(0) && !has(9) && !commits && !busy)
+        return titles::Mark_Cloud;
+    if (has(6) && has(7))
+        return titles::Mark_None; /* the inserted game card */
+    return loaded ? titles::Mark_CardLoaded : titles::Mark_None;
+}
+
 static Event s_ev;
 static bool s_evInit = false;
 static u64 s_seq = 0;
@@ -391,11 +430,11 @@ static void CopyTitleName(char *destination, const char *source) {
     while (copyLength + 1 < (unsigned)kCustomNameBytes && source[copyLength])
         copyLength++;
 
-    memcpy(destination, source, copyLength);
-
-    while (copyLength > 0 && (destination[copyLength - 1] & 0xC0) == 0x80)
+    /* A name that does not fit is cut before the character that crosses the end. */
+    while (copyLength > 0 && (source[copyLength] & 0xC0) == 0x80)
         copyLength--;
 
+    memcpy(destination, source, copyLength);
     destination[copyLength] = 0;
 }
 
@@ -1062,6 +1101,11 @@ int Refresh() {
     if (nuid > 0 && R_SUCCEEDED(nsGetApplicationView(views, uids, nuid))) {
         for (int k = 0; k < nuid; k++) {
             int i = vmap[k];
+            const int mark = MarkOf(views[k]);
+            if (mark != s_list[i].mark) {
+                s_list[i].mark = mark;
+                logging::LogLine("[titles] %016llX: mark %d, view 0x%X", (unsigned long long)uids[k], mark, views[k].flags);
+            }
             if (views[k].flags & BIT(6))
                 s_list[i].gamecard = true;
             if (s_list[i].gamecard) {
@@ -1107,6 +1151,18 @@ int Ejected(int index) {
     if (index < 0 || index >= s_count)
         return 0;
     return s_list[index].ejected ? 1 : 0;
+}
+
+int MarkAt(int index) {
+    if (index < 0 || index >= s_count)
+        return Mark_None;
+    return s_list[index].mark;
+}
+
+int OnGameCard(int index) {
+    if (index < 0 || index >= s_count)
+        return 0;
+    return s_list[index].gamecard ? 1 : 0;
 }
 
 void NoteLaunched(u64 tid) {

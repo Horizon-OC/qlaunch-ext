@@ -57,9 +57,6 @@ namespace Touch {
         static int s_tapCount = 0;
         static bool s_ready = false;
         static float s_clock = 0.0f;
-        static TouchElement s_elements[kTouchMaxElements] = {};
-        static int s_elementCount = 0;
-        static int s_registerTab = -1;
 
         /// @brief Find the slot tracking a finger id.
         /// @param fingerId Panel finger id.
@@ -281,79 +278,6 @@ namespace Touch {
             s_slots[i].lifecycle = kFingerIdle;
             s_slots[i].moved = false;
         }
-    }
-
-    /// @brief Mark which tab is currently drawing (tags new cells).
-    /// Also purges that tab's previous cells so each Draw starts clean.
-    /// @param tabIndex Tabs registry index, or -1 when unknown.
-    void BeginTab(int tabIndex)
-    {
-        s_registerTab = tabIndex;
-
-        if (tabIndex < 0) {
-            return;
-        }
-
-        int keptCount = 0;
-
-        for (int i = 0; i < s_elementCount; i++) {
-            if (s_elements[i].tab != tabIndex) {
-                s_elements[keptCount++] = s_elements[i];
-            }
-        }
-
-        s_elementCount = keptCount;
-    }
-
-    /// @brief Register one tappable cell for the drawing tab.
-    /// @param index Cell id meaningful to that tab.
-    /// @param x Left edge in design space.
-    /// @param y Top edge in design space.
-    /// @param w Cell width.
-    /// @param h Cell height.
-    /// @return True when the cell was recorded.
-    bool RegisterCell(int index, float x, float y, float w, float h)
-    {
-        if (s_registerTab < 0 || s_elementCount >= kTouchMaxElements) {
-            return false;
-        }
-
-        TouchElement &slot = s_elements[s_elementCount++];
-        slot.tab = s_registerTab;
-        slot.index = index;
-        slot.x = x;
-        slot.y = y;
-        slot.w = w;
-        slot.h = h;
-        return true;
-    }
-
-    /// @brief Hit-test a point against one tab's registered cells.
-    /// Later registrations win ties (topmost drawn last).
-    /// @param tab Tabs registry index to test.
-    /// @param x Tap X in design space.
-    /// @param y Tap Y in design space.
-    /// @param indexOut Cell index on hit.
-    /// @return True when a cell of that tab was hit.
-    bool HitTest(int tab, float x, float y, int *indexOut)
-    {
-        for (int i = s_elementCount - 1; i >= 0; i--) {
-            const TouchElement &cell = s_elements[i];
-
-            if (cell.tab != tab) {
-                continue;
-            }
-
-            if (x >= cell.x && x <= cell.x + cell.w && y >= cell.y && y <= cell.y + cell.h) {
-                if (indexOut) {
-                    *indexOut = cell.index;
-                }
-
-                return true;
-            }
-        }
-
-        return false;
     }
 
 } /* namespace Touch */

@@ -33,18 +33,23 @@ extern "C" {
     TimeServiceType __nx_time_service_type = TimeServiceType_System;
 }
 
-/* NOTE: If you use more than 60mb then the browser will fail to load and fatal the console */
+/* NOTE: If you use more than 60mb then the browser will fail to load and fatal the console.
+         The heap starts at the floor, grows when an allocation needs it, and is given back
+         (as far as live blocks allow) before a system applet opens. */
 /*       The heap must be 2MB aligned, otherwise it will cause issues and fails to resize   */
 static constexpr size_t kHeapFloor = 60u * 1024u * 1024u; /* 60MB (AppletRequired) */
 static constexpr size_t kHeapCap = 384u * 1024u * 1024u; /* 384MB (High) */
 static constexpr size_t kHeapBurst = 440u * 1024u * 1024u; /* 440MB (Burst) */
 static constexpr size_t kHeapSmall = 1u * 1024 * 1024; /* malloc fallback/small heap */
 static constexpr size_t kBigAlloc = 0; /* 0 = route all malloc to arena */
+static constexpr size_t kHeapAlign = 2u * 1024 * 1024; /* svcSetHeapSize takes nothing else */
+static constexpr size_t kHeapSpare = 8u * 1024 * 1024; /* extra room per growth */
 static size_t g_heapSize = 0;
 extern char *fake_heap_start;
 extern char *fake_heap_end;
 
 static Mutex s_arenaLock;
+static RMutex s_resizeLock; /* held while the heap size changes; taken before s_arenaLock */
 static char *s_arenaStart = nullptr;
 static char *s_arenaEnd = nullptr;
 static bool s_arenaReady = false;
@@ -70,18 +75,26 @@ static void *ArenaAlloc(size_t n, size_t align)
        (up to Burst) and retry, so fragmentation or a trimmed heap turns
        into growth instead of allocation failure: SDL audio queue chunks
        and lazily decoded WAVs must not observe NULL when the heap has
-       reserved space left. heap_set_total does its own locking. */
-    size_t toAdd = n + align + arena::kMinBlock + (32u << 20);
-    size_t target = g_heapSize + toAdd;
-    if (target < g_heapSize || target > kHeapBurst)
-        target = kHeapBurst;
-    if (target <= g_heapSize)
+       reserved space left. */
+    if (n > kHeapBurst)
         return nullptr;
-    if (R_FAILED(heap_set_total(target)))
-        return nullptr;
+    rmutexLock(&s_resizeLock);
     mutexLock(&s_arenaLock);
-    p = arena::Alloc(n, align);
+    p = arena::Alloc(n, align); /* another thread may have grown the heap meanwhile */
     mutexUnlock(&s_arenaLock);
+    /* Ask for some spare room first, then for just enough. */
+    for (size_t spare = kHeapSpare; !p; spare = 0) {
+        size_t target = g_heapSize + n + align + arena::kMinBlock * 2 + spare;
+        target = (target + kHeapAlign - 1) & ~(kHeapAlign - 1);
+        if (target <= kHeapBurst && R_SUCCEEDED(heap_set_total(target))) {
+            mutexLock(&s_arenaLock);
+            p = arena::Alloc(n, align);
+            mutexUnlock(&s_arenaLock);
+        }
+        if (spare == 0)
+            break;
+    }
+    rmutexUnlock(&s_resizeLock);
     return p; /* still null: hard OOM, caller falls back on malloc's heap */
 }
 
@@ -104,12 +117,13 @@ static unsigned heap_release_arena(FILE *also);
 
 /* Grow or establish heap to `target` (bytes). Splits into small malloc heap
    + arena on first arena setup; extends arena on grow. Respects out_addr. */
-static Result heap_set_total(size_t target)
+static Result heap_set_total_locked(size_t target)
 {
     if (target < kHeapFloor)
         target = kHeapFloor;
     if (target > kHeapBurst)
         target = kHeapBurst;
+    target = (target + kHeapAlign - 1) & ~(kHeapAlign - 1);
 
     /* Shrink requests: release arena from the top first. */
     if (s_arenaReady && target < g_heapSize) {
@@ -174,6 +188,14 @@ static Result heap_set_total(size_t target)
     return 0;
 }
 
+static Result heap_set_total(size_t target)
+{
+    rmutexLock(&s_resizeLock);
+    Result rc = heap_set_total_locked(target);
+    rmutexUnlock(&s_resizeLock);
+    return rc;
+}
+
 /* Release arena space from the top (down to highest live block) and shrink
    heap. Returns resulting heap size in MB (0 on failure to query meaningfully). */
 static unsigned heap_release_arena(FILE *also)
@@ -181,6 +203,8 @@ static unsigned heap_release_arena(FILE *also)
     if (!s_arenaReady)
         return (unsigned)(g_heapSize >> 20);
 
+    size_t highestKb = 0;
+    rmutexLock(&s_resizeLock);
     mutexLock(&s_arenaLock);
     if (also) {
         /* Verbose/debug: scan all blocks (slow on large arenas). */
@@ -214,7 +238,7 @@ static unsigned heap_release_arena(FILE *also)
             c += size;
         }
         if (highest > s_arenaStart)
-            logging::LogLine("[heap] highest live block ends at +%zu KB (top free tail +%zu KB)", (size_t)(highest - s_arenaStart) >> 10, (size_t)(top - s_arenaStart) >> 10);
+            highestKb = (size_t)(highest - s_arenaStart) >> 10;
     }
     /* If the entire arena is free, reset it fast (avoids stale free-list state). */
     if (top == s_arenaStart) {
@@ -246,7 +270,11 @@ static unsigned heap_release_arena(FILE *also)
         arena::g_free = nullptr;
     }
     mutexUnlock(&s_arenaLock);
-    return (unsigned)(g_heapSize >> 20);
+    const unsigned sizeMb = (unsigned)(g_heapSize >> 20);
+    rmutexUnlock(&s_resizeLock);
+    /* Not while locked: logging may allocate. */
+    logging::LogLine("[heap] released to %u MB, highest live block ends at +%zu KB", sizeMb, highestKb);
+    return sizeMb;
 }
 
 static Result heap_set_floor() {
@@ -930,6 +958,8 @@ static void do_home(const char *source)
                      (unsigned long long)now_ms());
     if (la::IsActive()) {
         la::Terminate();
+        if (g_booted && s_onHomeButton && la::FromOptions())
+            s_onHomeButton();
         reopen_menu(source);
         return;
     }
@@ -1063,6 +1093,10 @@ int main(int argc, char **argv)
     (void)argc;
     (void)argv;
     logging::LogLine("[qlaunch-ext] initialized (built at %s %s)", __DATE__, __TIME__);
+    /* From here on allocations come from the arena, which grows on demand. */
+    Result hrc = heap_set_total(kHeapFloor);
+    if (R_FAILED(hrc))
+        logging::LogLine("[heap] cannot set up the growing heap (rc=0x%X)", hrc);
     u32 hosVersion = hosversionGet();
     logging::LogLine("[qlaunch-ext] fw %u.%u.%u", HOSVER_MAJOR(hosVersion), HOSVER_MINOR(hosVersion), HOSVER_MICRO(hosVersion));
     Result iprc = appletLoadAndApplyIdlePolicySettings();
@@ -1079,10 +1113,12 @@ int main(int argc, char **argv)
         pump_applet_messages();
         /* game exit */
         bool active = app::IsActive();
-        if (was_active && !active) {
+        /* An app can end before this loop ever saw it run; its id is set until it was closed. */
+        if (!active && (was_active || app::GetId() != 0)) {
+            const Result why = app::ExitResult();
             app::Close();
-            logging::LogLine("[qlaunch-ext] game exited t=%llu",
-                             (unsigned long long)now_ms());
+            logging::LogLine("[qlaunch-ext] game exited t=%llu (rc=0x%X)",
+                             (unsigned long long)now_ms(), why);
             titles::Refresh(); album::Refresh();
             if (g_booted)
                 g_menuRefreshPending = true;

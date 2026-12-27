@@ -1,4 +1,5 @@
-TOP := $(CURDIR)
+# Relative, so that the names in the .d files match on Windows too (/c/x is C:/x to the compiler).
+TOP := .
 DLINK := $(TOP)/../extern/libnx-dlink
 # SDL3 headers (extern/SDL-dlink submodule once committed; override for dev).
 SDLDIR ?= $(TOP)/../extern/SDL-dlink
@@ -18,11 +19,9 @@ CXXFLAGS := $(BASEFLAGS) -std=c++17 -fno-exceptions -fno-rtti -fno-threadsafe-st
 ASFLAGS := -g $(ARCH)
 LDFLAGS := -specs=$(DLINK)/tools/module.specs -g $(ARCH) -shared -nodefaultlibs -Wl,--export-dynamic -Wl,-Map,$(TOP)/menu.map -Wl,-z,nopack-relative-relocs -Wl,-Bsymbolic -Wl,--gc-sections
 
-SRCS := $(wildcard $(TOP)/src/*.cpp $(TOP)/src/core/*.cpp $(TOP)/src/widgets/*.cpp)
+SRCS := $(wildcard $(TOP)/src/*.cpp $(TOP)/src/core/*.cpp)
 OBJS := $(patsubst $(TOP)/%.cpp,$(TOP)/build/%.o,$(SRCS))
 OBJS += $(TOP)/build/stub/stub.o $(TOP)/build/stub/crt0.o
-OBJS += $(TOP)/build/assets/layout.o
-OBJS += $(TOP)/build/assets/theme_light.o $(TOP)/build/assets/theme_dark.o $(TOP)/build/assets/themes.o
 
 all: $(TOP)/menu.dnro $(TOP)/menu.undef
 
@@ -56,31 +55,6 @@ $(TOP)/build/shaders/%_fsh.dksh.o: $(TOP)/shaders/%_fsh.glsl
 	$(UAM) -s frag -o $(TOP)/build/shaders/$*_fsh.dksh $<
 	$(DEVKITPRO)/tools/bin/bin2s $(TOP)/build/shaders/$*_fsh.dksh > $(TOP)/build/shaders/$*_fsh.dksh.s
 	$(CC) $(ASFLAGS) -c $(TOP)/build/shaders/$*_fsh.dksh.s -o $@
-
-$(TOP)/build/assets/font.o: $(TOP)/assets/font.otf
-	@mkdir -p $(dir $@)
-	$(DEVKITPRO)/tools/bin/bin2s $< > $(TOP)/build/assets/font.s
-	$(CC) $(ASFLAGS) -c $(TOP)/build/assets/font.s -o $@
-
-$(TOP)/build/assets/iconfont.o: $(TOP)/assets/switch_icons.ttf
-	@mkdir -p $(dir $@)
-	$(DEVKITPRO)/tools/bin/bin2s $< > $(TOP)/build/assets/iconfont.s
-	$(CC) $(ASFLAGS) -c $(TOP)/build/assets/iconfont.s -o $@
-
-$(TOP)/build/assets/hud/%.o: $(TOP)/assets/hud/%.png
-	@mkdir -p $(dir $@)
-	$(DEVKITPRO)/tools/bin/bin2s $< > $(TOP)/build/assets/hud/$*.s
-	$(CC) $(ASFLAGS) -c $(TOP)/build/assets/hud/$*.s -o $@
-
-$(TOP)/build/assets/sfx/%.o: $(TOP)/assets/sfx/%.wav
-	@mkdir -p $(dir $@)
-	$(DEVKITPRO)/tools/bin/bin2s $< > $(TOP)/build/assets/sfx/$*.s
-	$(CC) $(ASFLAGS) -c $(TOP)/build/assets/sfx/$*.s -o $@
-
-$(TOP)/build/assets/%.o: $(TOP)/src/assets/%.json
-	@mkdir -p $(dir $@)
-	$(DEVKITPRO)/tools/bin/bin2s $< > $(TOP)/build/assets/$*.s
-	$(CC) $(ASFLAGS) -c $(TOP)/build/assets/$*.s -o $@
 
 $(TOP)/build/stub/crt0.o: $(TOP)/stub/crt0.s
 	@mkdir -p $(dir $@)

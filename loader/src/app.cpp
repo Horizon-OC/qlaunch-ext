@@ -12,6 +12,7 @@ namespace app {
 
         AppletApplication g_holder{};
         u64 g_lastId = 0;
+        AccountUid g_user{}; /* who plays, when the app needs a user */
 
         struct NacpMisc {
             u64 save_owner = 0;
@@ -23,6 +24,9 @@ namespace app {
             u64 cache_size = 0;
             u64 cache_journal = 0;
             u64 bcat_size = 0;
+            bool needs_user = false;
+            bool needs_network = false;
+            bool user_optional = false;
         };
 
         /* NsApplicationControlData is NACP + 128KB icon */
@@ -51,6 +55,9 @@ namespace app {
             out.cache_size = n.cache_storage_size;
             out.cache_journal = n.cache_storage_journal_size;
             out.bcat_size = n.bcat_delivery_cache_storage_size;
+            out.needs_user = n.startup_user_account != 0;
+            out.needs_network = n.startup_user_account == 2;
+            out.user_optional = (n.startup_user_account_option & 1) != 0;
 
             return true;
         }
@@ -128,11 +135,44 @@ namespace app {
         return !appletApplicationCheckFinished(&g_holder);
     }
 
+    /// @brief Why the app ended by itself.
+    /// @return Its result; 0 is a normal exit
+    Result ExitResult() {
+        return serviceIsActive(&g_holder.s) ? serviceDispatch(&g_holder.s, 30) : 0;
+    }
+
     /// @brief Close/reset the application holder state (e.g. after crash/exit).
     void Close() {
         appletApplicationClose(&g_holder);
         g_hasFocus = false;
         g_lastId = 0;
+        g_user = {};
+    }
+
+    /// @brief Ask the running app to exit, without waiting. The main loop closes it once it has ended.
+    /// @return Result code
+    Result RequestExit() {
+        Result rc = appletApplicationTerminateAllLibraryApplets(&g_holder);
+        if (R_FAILED(rc))
+            logging::LogLine("[app] Can't terminate applets (rc=0x%X)", rc);
+        rc = appletApplicationRequestExit(&g_holder);
+        logging::LogLine("[app] Exit requested (rc=0x%X)", rc);
+        return rc;
+    }
+
+    /// @brief End an app that did not follow RequestExit, without waiting.
+    /// @return Result code
+    Result Kill() {
+        const Result rc = appletApplicationTerminate(&g_holder);
+        logging::LogLine("[app] Forced to exit (rc=0x%X)", rc);
+        return rc;
+    }
+
+    /// @brief Whether an app has save data of a user or of the system.
+    /// @param app_id The app ID
+    bool KeepsSaves(u64 app_id) {
+        NacpMisc misc;
+        return QueryNacpMisc(app_id, misc) && (misc.account_size || misc.device_size);
     }
 
     /// @brief Terminate the currently running app
@@ -144,6 +184,7 @@ namespace app {
             appletApplicationClose(&g_holder);
             g_hasFocus = false;
             g_lastId = 0;
+            g_user = {};
             return 0;
         }
 
@@ -184,11 +225,13 @@ namespace app {
     /// @param user_id What user to provide to the app
     /// @param data Optional extra launch data (UserChannel)
     /// @param size Extra launch data size (0 = none)
+    /// @param owner The only user whose rights cover the app; empty when everyone may play it
     /// @return Result code
     Result Start(u64 app_id, bool system, const AccountUid &user_id,
-                 const void *data, size_t size) {
+                 const void *data, size_t size, const AccountUid &owner) {
         appletApplicationClose(&g_holder);
         g_hasFocus = false;
+        bool needs_user = false;
         /* Create the system application if nessesary */
         if (system) {
             Result rc = appletCreateSystemApplication(&g_holder, app_id);
@@ -201,11 +244,14 @@ namespace app {
             NacpMisc misc;
             /* Ensure the saves are properly set up */
             if (QueryNacpMisc(app_id, misc)) {
+                needs_user = misc.needs_user;
                 nsTouchApplication(app_id);
                 AccountUid empty{};
-                EnsureSaveData(app_id, misc.save_owner, user_id,
-                            FsSaveDataType_Account, FsSaveDataSpaceId_User,
-                            misc.account_size, misc.account_journal);
+                if (accountUidIsValid(&user_id)) { /* nobody: the player skipped the choice */
+                    EnsureSaveData(app_id, misc.save_owner, user_id,
+                                FsSaveDataType_Account, FsSaveDataSpaceId_User,
+                                misc.account_size, misc.account_journal);
+                }
                 EnsureSaveData(app_id, misc.save_owner, empty,
                             FsSaveDataType_Device, FsSaveDataSpaceId_User,
                             misc.device_size, misc.device_journal);
@@ -249,6 +295,13 @@ namespace app {
                 return rc;
             }
         }
+        /* Whose rights the system watches while the app runs. Without this it may close the app. */
+        if (!system && hosversionAtLeast(6, 0, 0)) {
+            const bool everyone = !accountUidIsValid(&owner);
+            Result rc = appletApplicationSetUsers(&g_holder, &owner, everyone ? 0 : 1, everyone);
+            if (R_FAILED(rc))
+                logging::LogLine("[app] Setting users failed (rc=0x%X)", rc);
+        }
         /* Unlock the foreground */
         Result rc = appletUnlockForeground();
         if (R_FAILED(rc)) {
@@ -275,8 +328,22 @@ namespace app {
 
         /* Logging */
         g_lastId = app_id;
+        g_user = needs_user ? user_id : AccountUid{};
         logging::LogLine("[app] Started and foregrounded %016llX", (unsigned long long)app_id);
         return 0;
+    }
+
+    UserNeed NeedsUser(u64 app_id) {
+        NacpMisc misc;
+        if (!QueryNacpMisc(app_id, misc))
+            return {};
+        return { misc.needs_user, misc.needs_network, misc.user_optional };
+    }
+
+    /// @brief The user the app was started with
+    /// @return Not valid when the app does not need one
+    AccountUid User() {
+        return g_user;
     }
 
     /// @brief Is the app in foreground

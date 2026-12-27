@@ -7,10 +7,15 @@
 #include "folders.hpp"
 #include "la.hpp"
 #include "titles.hpp"
+#include "rights.hpp"
+#include "update.hpp"
 #include "plugins/vtitles.hpp"
 #include "album.hpp"
+#include "erase.hpp"
 #include "sys.hpp"
 #include "sysinfo.hpp"
+#include "setsysapi.hpp"
+#include "wifi.hpp"
 #include <qlaunch/nro.h>
 #include <shared/logging.hpp>
 
@@ -45,10 +50,31 @@ extern "C" int qext_title_icon(int i, void *o, unsigned c) { return titles::Icon
 extern "C" int qext_title_version(int i, char *o, unsigned c) { return titles::Version(i, o, c); }
 extern "C" int qext_title_publisher(int i, char *o, unsigned c) { return titles::Publisher(i, o, c); }
 extern "C" int qext_title_ejected(int i) { return titles::Ejected(i); }
+extern "C" int qext_title_gamecard(int i) { return titles::OnGameCard(i); }
+extern "C" int qext_title_mark(int i) { return titles::MarkAt(i); }
 extern "C" int qext_title_is_virtual(u64 tid) { return titles::IsVirtual(tid); }
 extern "C" int qext_title_rename(u64 tid, const char *name) { return titles::Rename(tid, name); }
 extern "C" int qext_title_original_name(int i, char *o, unsigned c) { return titles::OriginalName(i, o, c); }
 int qext_titles_changed(void) { return titles::TitlesChanged(); }
+
+extern "C" int qext_update_state(u64 tid) { return update::StateOf(tid); }
+extern "C" float qext_update_progress(u64 tid) { return update::Progress(tid); }
+extern "C" int qext_update_start(u64 tid, int task) { return update::Start(tid, (update::Task)task); }
+extern "C" int qext_update_job(void) { return update::JobNow(); }
+extern "C" void qext_update_cancel(void) { update::Cancel(); }
+extern "C" int qext_update_error(void) { return update::ShowError(); }
+extern "C" int qext_download_details(u64 tid, QextDownload *out) { return update::Details(tid, *out) ? 1 : 0; }
+extern "C" int qext_download_launchable(u64 tid) { return update::IsLaunchable(tid) ? 1 : 0; }
+
+extern "C" int qext_rights_begin(u64 tid) { return rights::Begin(tid); }
+extern "C" int qext_rights_run(void) { return rights::Run(); }
+extern "C" int qext_rights_poll(void) { return rights::Poll(); }
+extern "C" void qext_rights_cancel(void) { rights::Cancel(); }
+extern "C" int qext_rights_screen(void) { return rights::Screen(); }
+extern "C" int qext_user_needed(u64 tid) { return rights::UserNeeded(tid); }
+extern "C" int qext_user_choose(u64 tid, int index) { return rights::ChooseUser(tid, index); }
+extern "C" void qext_user_create(void) { rights::CreateUser(); }
+extern "C" int qext_account_name(AccountUid u, char *o, unsigned c) { return sysinfo::AccountName(u, o, c); }
 
 extern "C" int qext_album_refresh(void) { return album::Refresh(); }
 extern "C" int qext_album_count(void) { return album::Count(); }
@@ -74,9 +100,9 @@ extern "C" Result qext_launch_title(u64 tid)
 
     Result rc = 0;
     if (vtitles::IsId(tid)) {
-        u64 donor = vtitles::DonorOf(tid);
+        u64 donor = 0;
         char nro[kNroPathSize];
-        if (donor != 0 && vtitles::NroOf(tid, nro, sizeof(nro)) >= 0) {
+        if (vtitles::DonorOf(tid, donor) && vtitles::NroOf(tid, nro, sizeof(nro)) >= 0) {
             rc = nro::Launch(donor, nro, nullptr);
         } else {
             nro::Disarm();
@@ -94,6 +120,10 @@ extern "C" Result qext_launch_title(u64 tid)
         return rc;
     }
 
+    /* Nothing to start; do not close the running software for it either. */
+    if (!update::HasProgram(tid))
+        return MAKERESULT(Module_Libnx, LibnxError_NotFound);
+
     /* Any other launch scrubs leftovers so donors boot raw. */
     nro::Disarm();
 
@@ -104,8 +134,10 @@ extern "C" Result qext_launch_title(u64 tid)
             logging::LogLine("[qext] terminate-before-launch failed (rc=0x%X), continuing", rc);
     }
 
-    AccountUid uid = PickUser();
-    rc = app::Start(tid, false, uid);
+    AccountUid uid{}, owner{};
+    if (!rights::TakeUsers(tid, uid, owner))
+        uid = PickUser();
+    rc = app::Start(tid, false, uid, nullptr, 0, owner);
     if (R_SUCCEEDED(rc)) {
         titles::NoteLaunched(tid);
         g_launchedTid = tid;
@@ -128,6 +160,18 @@ extern "C" Result qext_launch_applet(int kind)
     return la::OpenHomeApplet((la::HomeApplet)kind);
 }
 
+extern "C" int qext_title_installed(u64 tid) { return update::IsInstalled(tid) ? 1 : 0; }
+extern "C" Result qext_open_legal(u64 tid, int page) { return la::OpenLegalPage(tid, (la::LegalPage)page); }
+extern "C" int qext_title_data(u64 tid) { return erase::InfoOf(tid); }
+extern "C" Result qext_save_transfer(u64 tid) { return la::OpenSaveTransfer(tid); }
+
+extern "C" Result qext_game_close(int force)
+{
+    if (!app::IsActive())
+        return 0;
+    return force ? app::Kill() : app::RequestExit();
+}
+
 extern "C" int qext_swkbd_show_ex(const SwkbdOptions *options, char *out, unsigned cap)
 {
     if (!out || cap < 2)
@@ -141,10 +185,11 @@ extern "C" int qext_swkbd_show_ex(const SwkbdOptions *options, char *out, unsign
     /* TODO: make this a argument? */
     int blur = 1;
     (void)options; /* blurBackground is intentionally forced on. */
-    char result[128] = {};
+    constexpr unsigned kMaxCharacters = 127;
+    char result[kMaxCharacters * 4 + 1] = {}; /* UTF-8 */
 
-    if (maxLength == 0 || maxLength > sizeof(result) - 1)
-        maxLength = sizeof(result) - 1;
+    if (maxLength == 0 || maxLength > kMaxCharacters)
+        maxLength = kMaxCharacters;
     if (minLength > maxLength)
         return -1;
 
@@ -164,6 +209,7 @@ extern "C" int qext_swkbd_show_ex(const SwkbdOptions *options, char *out, unsign
     swkbdConfigSetStringLenMin(&config, minLength);
     swkbdConfigSetBlurBackground(&config, blur ? 1 : 0);
 
+    qext_heap_release(); /* applets share our memory pool */
     appletUnlockForeground();
     rc = swkbdShow(&config, result, sizeof(result));
     swkbdClose(&config);
@@ -224,6 +270,52 @@ extern "C" void qext_display_size(int *w, int *h)
 
 extern "C" int qext_game_running(void) { return app::IsActive() ? 1 : 0; }
 extern "C" int qext_game_has_foreground(void) { return app::HasForeground() ? 1 : 0; }
+/* acc ListOpenUsers: the users that the running software has open. libnx has no call for it. */
+static Result open_users(AccountUid (&list)[ACC_USER_LIST_SIZE])
+{
+    Service account;
+    Result rc = smGetService(&account, "acc:su"); /* the one stock uses */
+    if (R_FAILED(rc))
+        return rc;
+    rc = serviceDispatch(&account, 3,
+        .buffer_attrs = { SfBufferAttr_HipcPointer | SfBufferAttr_Out },
+        .buffers = { { list, sizeof(list) } }, );
+    serviceClose(&account);
+    return rc;
+}
+
+extern "C" int qext_game_users(AccountUid *out, int max)
+{
+    if (!out || max <= 0 || !app::IsActive())
+        return 0;
+    AccountUid list[ACC_USER_LIST_SIZE] = {};
+    const Result rc = open_users(list);
+    int count = 0;
+    for (const AccountUid &uid : list) {
+        if (R_SUCCEEDED(rc) && accountUidIsValid(&uid) && count < max)
+            out[count++] = uid;
+    }
+    const int open = count;
+    const AccountUid user = app::User();
+    if (count == 0 && accountUidIsValid(&user))
+        out[count++] = user;
+    logging::LogLine("[qext] playing users: %d open (rc=0x%X), %d shown", open, rc, count);
+    return count;
+}
+
+/* The last picture of the running software: 1280x720 RGBA8, 0x384000 bytes. */
+extern "C" Result qext_game_picture(void *out, unsigned size)
+{
+    if (!out || !app::IsActive())
+        return MAKERESULT(Module_Libnx, LibnxError_BadInput);
+    bool valid = false;
+    Result rc = appletGetLastApplicationCaptureImageEx(out, size, &valid);
+    if (R_SUCCEEDED(rc) && !valid)
+        rc = MAKERESULT(Module_Libnx, LibnxError_NotFound);
+    if (R_FAILED(rc))
+        logging::LogLine("[qext] no picture of the software (rc=0x%X)", rc);
+    return rc;
+}
 /* Reports the tapped identity, so a suspended forwarder matches its
    virtual tile (not its donor's real tile) and vice versa. */
 extern "C" u64 qext_suspended_title(void) { return app::IsActive() ? g_launchedTid : 0; }
@@ -240,3 +332,66 @@ extern "C" int qext_airplane_mode(void) { return sysinfo::AirplaneMode(); }
 extern "C" int qext_connection_type(void) { return sysinfo::ConnectionType(); }
 extern "C" ColorSetId qext_colorset(void) { return sysinfo::ColorSet(); }
 extern "C" int qext_account_uid_valid(AccountUid u) { return sysinfo::AccountUidValid(u); }
+
+extern "C" Result qext_setsys_get_color_set(ColorSetId *o) { return setsysapi::GetColorSet(o); }
+extern "C" Result qext_setsys_set_color_set(ColorSetId id) { return setsysapi::SetColorSet(id); }
+extern "C" Result qext_setsys_get_lock_screen(int *o)
+{
+    if (!o)
+        return MAKERESULT(Module_Libnx, LibnxError_BadInput);
+    bool on = false;
+    Result rc = setsysapi::GetLockScreen(&on);
+    if (R_SUCCEEDED(rc))
+        *o = on ? 1 : 0;
+    return rc;
+}
+extern "C" Result qext_setsys_set_lock_screen(int on) { return setsysapi::SetLockScreen(on != 0); }
+extern "C" Result qext_setsys_get_backlight(SetSysBacklightSettings *o) { return setsysapi::GetBacklight(o); }
+extern "C" Result qext_setsys_set_backlight(const SetSysBacklightSettings *i) { return setsysapi::SetBacklight(i); }
+extern "C" Result qext_setsys_get_tv(SetSysTvSettings *o) { return setsysapi::GetTv(o); }
+extern "C" Result qext_setsys_set_tv(const SetSysTvSettings *i) { return setsysapi::SetTv(i); }
+extern "C" Result qext_setsys_get_audio_volume(int d, SetSysAudioVolume *o) { return setsysapi::GetAudioVolume(d, o); }
+extern "C" Result qext_setsys_set_audio_volume(int d, const SetSysAudioVolume *i) { return setsysapi::SetAudioVolume(d, i); }
+extern "C" Result qext_setsys_get_notifications(SetSysNotificationSettings *o) { return setsysapi::GetNotifications(o); }
+extern "C" Result qext_setsys_set_notifications(const SetSysNotificationSettings *i) { return setsysapi::SetNotifications(i); }
+extern "C" Result qext_setsys_get_primary_album_storage(int *o) { return setsysapi::GetPrimaryAlbumStorage(o); }
+extern "C" Result qext_setsys_set_primary_album_storage(int s) { return setsysapi::SetPrimaryAlbumStorage(s); }
+extern "C" Result qext_setsys_get_vibration_volume(float *o) { return setsysapi::GetVibrationVolume(o); }
+extern "C" Result qext_setsys_set_vibration_volume(float v) { return setsysapi::SetVibrationVolume(v); }
+extern "C" Result qext_setsys_get_settings_item(const char *n, const char *k, void *o, size_t c, u64 *s)
+{
+    return setsysapi::GetSettingsItem(n, k, o, c, s);
+}
+
+extern "C" int qext_wifi_enabled(void) { return wifi::Enabled(); }
+extern "C" Result qext_wifi_set_enabled(int on) { return wifi::SetEnabled(on != 0); }
+extern "C" int qext_wifi_connect_start(const char *ssid, const char *pass) { return wifi::ConnectStart(ssid, pass); }
+extern "C" int qext_wifi_connect_saved_start(void) { return wifi::ConnectSavedStart(); }
+extern "C" int qext_wifi_test_start(const char *host) { return wifi::TestStart(host); }
+extern "C" int qext_wifi_job_state(void) { return wifi::JobStateNow(); }
+extern "C" Result qext_wifi_job_result(void) { return wifi::JobResult(); }
+extern "C" int qext_wifi_ip(char *o, unsigned c) { return wifi::Ip(o, c); }
+extern "C" int qext_wifi_saved_list(QextWifiSaved *out, int max) { return wifi::SavedList(out, max); }
+extern "C" Result qext_wifi_saved_settings(const unsigned char *uuid, QextWifiNetSettings *out)
+{
+    return wifi::SavedSettings(uuid, out);
+}
+extern "C" Result qext_wifi_set_ip(const unsigned char *uuid, int ipAuto, const char *ip, const char *mask,
+                                   const char *gateway, int dnsAuto, const char *dns1, const char *dns2)
+{
+    return wifi::SetIp(uuid, ipAuto, ip, mask, gateway, dnsAuto, dns1, dns2);
+}
+extern "C" Result qext_wifi_set_proxy(const unsigned char *uuid, int enabled, const char *host, unsigned port)
+{
+    return wifi::SetProxy(uuid, enabled, host, port);
+}
+extern "C" Result qext_wifi_remove(const unsigned char *uuid) { return wifi::Remove(uuid); }
+extern "C" int qext_wifi_connect_profile_start(const unsigned char *uuid)
+{
+    return wifi::ConnectProfileStart(uuid);
+}
+extern "C" Result qext_wifi_status(QextWifiStatus *out) { return wifi::Status(out); }
+extern "C" int qext_wifi_scan_start(void) { return wifi::ScanStart(); }
+extern "C" int qext_wifi_scan_state(void) { return wifi::ScanStateNow(); }
+extern "C" unsigned qext_wifi_scan_count(void) { return wifi::ScanEntryCount(); }
+extern "C" int qext_wifi_scan_step(void) { return wifi::ScanStepNow(); }

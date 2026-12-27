@@ -4,10 +4,21 @@
 
 **HEAVY WIP, DO NOT USE THIS FOR NOW!**
 
+## Features
+ - Full replacement qlaunch, as a native applet
+   - The design style is based on the qlaunch from the Switch 2
+ - Support for downloading game updates
+   - SysMMC users rejoyce!
+ - Full support for Virtual Game Cards (and other DRM measures)
+   - Again, sysMMC users rejoyce!
 
 ## Making your own menu
 
 refer to docs/menu.md
+
+## Building
+
+You need devkitPro/libnx/devkitA64, and a Python with PIL installed. Then just run build.sh
 
 ## Theming
 
@@ -31,7 +42,8 @@ Theming is implementation defined, but the default menu does support it to a deg
     - FileManagerPlugin: Self explanitory
 
 ## Homebrew support
-This is only officially supported on FW >16.0.0
+This is only officially supported on FW >23.0.0
+(I know this may be a bummer to some, but updating to this FW is OK with Atmosphere's new web browser patches)
 All homebrew should be supported.
 
 ## Troubleshooting
@@ -54,5 +66,4 @@ No support will be provided for 3rd party menus unless their developers have exp
 Credits, in no particular order
 - XolTroll and PoloNX for uLaunch and SwitchU. Their implementation is very helpful as reference and certan parts are adapted from them <3
 - etonedemid for his implementation of video playback
-- toxiquid for the menu mockup
-- HookedBeheamouth for their partial capsrv reimplementation (This is the only reason why videos work in the album)
+- HookedBeheamouth for their partial capsrv reimplementation (This is the only reason why videos work in the album), alongside UpThemAll, which was helpful to implement title updating

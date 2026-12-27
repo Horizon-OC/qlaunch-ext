@@ -11,8 +11,10 @@ enum class HomeApplet : int {
     Album = 0,
     Controllers = 1,
     MiiEdit = 2,
+    /* MyPage + n opens the profile page of the n-th user. */
+    MyPage = 3,
 };
-constexpr int kHomeAppletCount = 3;
+constexpr int kHomeAppletCount = 3 + 8;
 
 bool IsActive();
 Result Terminate();
@@ -24,6 +26,22 @@ Result Start(AppletId id, s32 version,
 Result OpenAlbum();
 Result OpenControllers();
 Result OpenMiiEdit();
+Result OpenMyPage(int userIndex);
 Result OpenHomeApplet(HomeApplet which);
+
+/* Documents that come with a title. */
+enum class LegalPage : int {
+    Important = 0,
+    IpNotices = 1,
+    Support = 2,
+};
+constexpr int kLegalPageCount = 3;
+Result OpenLegalPage(u64 tid, LegalPage which);
+
+/* Transfer the save data of a title to a nearby system. Always fails: Switch 1 has no applet for it. */
+Result OpenSaveTransfer(u64 tid);
+
+/* The last applet was opened from the options of a title, so HOME leaves those too. */
+bool FromOptions();
 
 } // namespace la

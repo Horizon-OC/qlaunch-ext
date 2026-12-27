@@ -2,26 +2,20 @@
 /* Licensed under the GPLv2         */
 
 #include "HostApi.hpp"
+#include "LayoutApi.hpp"
 #include "Gfx.hpp"
 #include "Font.hpp"
 #include "Theme.hpp"
 #include "Icons.hpp"
-#include "Layout.hpp"
 #include "App.hpp"
 #include "Clock.hpp"
 #include "Sfx.hpp"
 #include "Qext.hpp"
 #include "Log.hpp"
-#include "Tabs.hpp"
 #include "Avatars.hpp"
 #include "PadIcon.hpp"
-#include "Submenus.hpp"
-#include "DynamicWidgets.hpp"
-#include "LayoutMod.hpp"
 #include "Touch.hpp"
 #include "Packs.hpp"
-#include "MenuPlugins.hpp"
-#include "../widgets/Widgets.hpp"
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
@@ -51,12 +45,6 @@ namespace HostApi {
                               float red, float green, float blue, float alpha)
         {
             Gfx::PushQuad(positionX, positionY, width, height, red, green, blue, alpha);
-        }
-
-        void GfxPushSelectRingThunk(float positionX, float positionY, float width, float height,
-                                    float cornerRadius, float thickness)
-        {
-            Gfx::PushSelectRing(positionX, positionY, width, height, cornerRadius, thickness);
         }
 
         int GfxTexAllocThunk(void)
@@ -116,21 +104,6 @@ namespace HostApi {
             Font::Centered(text, centerX, baselineY, pixelSize, maxWidth, red, green, blue, alpha);
         }
 
-        void ThemeColorThunk(const char *key, float *redOut, float *greenOut, float *blueOut)
-        {
-            Theme::Color(key, redOut, greenOut, blueOut);
-        }
-
-        void ThemeMenuColorThunk(int menuIndex, float *redOut, float *greenOut, float *blueOut)
-        {
-            Theme::MenuColor(menuIndex, redOut, greenOut, blueOut);
-        }
-
-        void ThemeMenuAccentThunk(int menuIndex, float *redOut, float *greenOut, float *blueOut)
-        {
-            Theme::MenuAccent(menuIndex, redOut, greenOut, blueOut);
-        }
-
         int ThemeIsDarkThunk(void)
         {
             return Theme::IsDark() ? 1 : 0;
@@ -141,24 +114,9 @@ namespace HostApi {
             return Icons::HudSlot(hudId);
         }
 
-        float LayoutShiftXThunk(void)
-        {
-            return LayoutMod::ShiftX();
-        }
-
-        int AppMenuThunk(void)
-        {
-            return App::Menu();
-        }
-
         float AppTimeThunk(void)
         {
             return App::Time();
-        }
-
-        void SwitchMenuByIdThunk(const char *tabId)
-        {
-            App::SwitchMenuById(tabId);
         }
 
         const char *ClockTimeStrThunk(void)
@@ -196,59 +154,9 @@ namespace HostApi {
             Sfx::PlayByName(clipName);
         }
 
-        int TopFocusThunk(void)
+        int SfxPlayLinkThunk(const char *element, const char *event, float pitch)
         {
-            return App::TopFocus() ? 1 : 0;
-        }
-
-        void SetTopFocusThunk(int focused)
-        {
-            App::SetTopFocus(focused != 0);
-        }
-
-        void SetTopSelectionThunk(int tabIndex)
-        {
-            App::SetTopSel(tabIndex);
-        }
-
-        int ThemeCountThunk(void)
-        {
-            return Theme::ThemeCount();
-        }
-
-        const char *ThemeNameThunk(int themeIndex)
-        {
-            return Theme::ThemeName(themeIndex);
-        }
-
-        int SetThemeThunk(int themeIndex)
-        {
-            return Theme::SetTheme(themeIndex) ? 1 : 0;
-        }
-
-        int GetThemeThunk(void)
-        {
-            return Theme::GetTheme();
-        }
-
-        void ThemePreviewThunk(int themeIndex, float *redOut, float *greenOut, float *blueOut)
-        {
-            Theme::ThemePreview(themeIndex, redOut, greenOut, blueOut);
-        }
-
-        int ThemeFileDataThunk(const unsigned char **outputData, unsigned *outputSize)
-        {
-            return Theme::ThemeFile(outputData, outputSize) ? 1 : 0;
-        }
-
-        void ThemeTabColorThunk(const char *tabId, float *redOut, float *greenOut, float *blueOut)
-        {
-            Theme::MenuColor(Theme::MenuSlotForId(tabId), redOut, greenOut, blueOut);
-        }
-
-        void ThemeTabAccentThunk(const char *tabId, float *redOut, float *greenOut, float *blueOut)
-        {
-            Theme::MenuAccent(Theme::MenuSlotForId(tabId), redOut, greenOut, blueOut);
+            return Sfx::PlayLink(element, event, pitch) ? 1 : 0;
         }
 
         void LogTextThunk(const char *text)
@@ -467,105 +375,151 @@ namespace HostApi {
             return qext_arena_size();
         }
 
+        unsigned QextSetsysGetColorSetThunk(ColorSetId *out) { return (unsigned)qext_setsys_get_color_set(out); }
+        unsigned QextSetsysSetColorSetThunk(ColorSetId id) { return (unsigned)qext_setsys_set_color_set(id); }
+        unsigned QextSetsysGetLockScreenThunk(int *out) { return (unsigned)qext_setsys_get_lock_screen(out); }
+        unsigned QextSetsysSetLockScreenThunk(int on) { return (unsigned)qext_setsys_set_lock_screen(on); }
+        unsigned QextSetsysGetBacklightThunk(SetSysBacklightSettings *out) { return (unsigned)qext_setsys_get_backlight(out); }
+        unsigned QextSetsysSetBacklightThunk(const SetSysBacklightSettings *in) { return (unsigned)qext_setsys_set_backlight(in); }
+        unsigned QextSetsysGetTvThunk(SetSysTvSettings *out) { return (unsigned)qext_setsys_get_tv(out); }
+        unsigned QextSetsysSetTvThunk(const SetSysTvSettings *in) { return (unsigned)qext_setsys_set_tv(in); }
+        unsigned QextSetsysGetAudioVolumeThunk(int device, SetSysAudioVolume *out)
+        {
+            return (unsigned)qext_setsys_get_audio_volume(device, out);
+        }
+        unsigned QextSetsysSetAudioVolumeThunk(int device, const SetSysAudioVolume *in)
+        {
+            return (unsigned)qext_setsys_set_audio_volume(device, in);
+        }
+        unsigned QextSetsysGetNotificationsThunk(SetSysNotificationSettings *out)
+        {
+            return (unsigned)qext_setsys_get_notifications(out);
+        }
+        unsigned QextSetsysSetNotificationsThunk(const SetSysNotificationSettings *in)
+        {
+            return (unsigned)qext_setsys_set_notifications(in);
+        }
+        unsigned QextSetsysGetPrimaryAlbumStorageThunk(int *out)
+        {
+            return (unsigned)qext_setsys_get_primary_album_storage(out);
+        }
+        unsigned QextSetsysSetPrimaryAlbumStorageThunk(int storage)
+        {
+            return (unsigned)qext_setsys_set_primary_album_storage(storage);
+        }
+        unsigned QextSetsysGetVibrationVolumeThunk(float *out) { return (unsigned)qext_setsys_get_vibration_volume(out); }
+        unsigned QextSetsysSetVibrationVolumeThunk(float volume) { return (unsigned)qext_setsys_set_vibration_volume(volume); }
+        unsigned QextSetsysGetSettingsItemThunk(const char *name, const char *key, void *out,
+                                                unsigned long cap, unsigned long long *sizeOut)
+        {
+            return (unsigned)qext_setsys_get_settings_item(name, key, out, (size_t)cap, (u64 *)sizeOut);
+        }
+        int QextWifiEnabledThunk(void) { return qext_wifi_enabled(); }
+        unsigned QextWifiSetEnabledThunk(int on) { return (unsigned)qext_wifi_set_enabled(on); }
+        int QextWifiConnectStartThunk(const char *ssid, const char *passphrase)
+        {
+            return qext_wifi_connect_start(ssid, passphrase);
+        }
+        int QextWifiConnectSavedStartThunk(void) { return qext_wifi_connect_saved_start(); }
+        int QextWifiTestStartThunk(const char *host) { return qext_wifi_test_start(host); }
+        int QextWifiJobStateThunk(void) { return qext_wifi_job_state(); }
+        unsigned QextWifiJobResultThunk(void) { return (unsigned)qext_wifi_job_result(); }
+        int QextWifiIpThunk(char *out, unsigned cap) { return qext_wifi_ip(out, cap); }
+        int QextWifiSavedListThunk(QextWifiSaved *out, int max) { return qext_wifi_saved_list(out, max); }
+        unsigned QextWifiSavedSettingsThunk(const unsigned char *uuid, QextWifiNetSettings *out)
+        {
+            return (unsigned)qext_wifi_saved_settings(uuid, out);
+        }
+        unsigned QextWifiSetIpThunk(const unsigned char *uuid, int ipAuto, const char *ip, const char *mask,
+                                    const char *gateway, int dnsAuto, const char *dns1, const char *dns2)
+        {
+            return (unsigned)qext_wifi_set_ip(uuid, ipAuto, ip, mask, gateway, dnsAuto, dns1, dns2);
+        }
+        unsigned QextWifiSetProxyThunk(const unsigned char *uuid, int enabled, const char *host, unsigned port)
+        {
+            return (unsigned)qext_wifi_set_proxy(uuid, enabled, host, port);
+        }
+        unsigned QextWifiRemoveThunk(const unsigned char *uuid) { return (unsigned)qext_wifi_remove(uuid); }
+        int QextWifiConnectProfileStartThunk(const unsigned char *uuid)
+        {
+            return qext_wifi_connect_profile_start(uuid);
+        }
+        unsigned QextWifiStatusThunk(QextWifiStatus *out) { return (unsigned)qext_wifi_status(out); }
+        int QextWifiScanStartThunk(void) { return qext_wifi_scan_start(); }
+        int QextWifiScanStateThunk(void) { return qext_wifi_scan_state(); }
+        unsigned QextWifiScanCountThunk(void) { return qext_wifi_scan_count(); }
+        int QextWifiScanStepThunk(void) { return qext_wifi_scan_step(); }
+        int QextSwkbdShowThunk(const char *initialText, const char *headerText, unsigned maxLength,
+                               char *out, unsigned cap)
+        {
+            SwkbdOptions options{};
+            options.initialText = initialText;
+            options.headerText = headerText;
+            options.maxLength = maxLength;
+            options.blurBackground = 1;
+            return qext_swkbd_show_ex(&options, out, cap);
+        }
+
+        int QextTitleVersionThunk(int titleIndex, char *outputBuffer, unsigned outputCapacity)
+        {
+            return qext_title_version(titleIndex, outputBuffer, outputCapacity);
+        }
+
+        int QextTitlePublisherThunk(int titleIndex, char *outputBuffer, unsigned outputCapacity)
+        {
+            return qext_title_publisher(titleIndex, outputBuffer, outputCapacity);
+        }
+
+        int QextTitleRenameThunk(unsigned long long titleId, const char *name)
+        {
+            return qext_title_rename(titleId, name);
+        }
+
+        int IconsSmallThunk(unsigned long long titleId, int size)
+        {
+            return Icons::Small(titleId, size);
+        }
+
+        int QextUpdateStateThunk(unsigned long long titleId) { return qext_update_state(titleId); }
+        float QextUpdateProgressThunk(unsigned long long titleId) { return qext_update_progress(titleId); }
+        int QextUpdateStartThunk(unsigned long long titleId, int task) { return qext_update_start(titleId, task); }
+        int QextUpdateJobThunk(void) { return qext_update_job(); }
+        void QextUpdateCancelThunk(void) { qext_update_cancel(); }
+        int QextUpdateErrorThunk(void) { return qext_update_error(); }
+        int QextDownloadDetailsThunk(unsigned long long titleId, QextDownload *out) { return qext_download_details(titleId, out); }
+        int QextDownloadLaunchableThunk(unsigned long long titleId) { return qext_download_launchable(titleId); }
+        int QextTitleInstalledThunk(unsigned long long titleId) { return qext_title_installed(titleId); }
+        unsigned QextOpenLegalThunk(unsigned long long titleId, int page) { return qext_open_legal(titleId, page); }
+        int QextRightsBeginThunk(unsigned long long titleId) { return qext_rights_begin(titleId); }
+        int QextRightsRunThunk(void) { return qext_rights_run(); }
+        int QextRightsPollThunk(void) { return qext_rights_poll(); }
+        void QextRightsCancelThunk(void) { qext_rights_cancel(); }
+        int QextRightsScreenThunk(void) { return qext_rights_screen(); }
+        int QextTitleDataThunk(unsigned long long titleId) { return qext_title_data(titleId); }
+        unsigned QextSaveTransferThunk(unsigned long long titleId) { return qext_save_transfer(titleId); }
+        unsigned QextGameCloseThunk(int force) { return qext_game_close(force); }
+        void HoldTitlesThunk(int mode) { App::HoldTitles(mode); }
+        const char *AvatarNameThunk(int avatarIndex) { return Avatars::Name(avatarIndex); }
+        int AvatarPictureThunk(int avatarIndex) { return Avatars::Picture(avatarIndex); }
+        int QextUserNeededThunk(unsigned long long titleId) { return qext_user_needed(titleId); }
+        int QextUserChooseThunk(unsigned long long titleId, int userIndex) { return qext_user_choose(titleId, userIndex); }
+        void QextUserCreateThunk(void)
+        {
+            qext_user_create();
+            Avatars::Refresh();
+        }
+        int PlayerCountThunk(void) { return Avatars::PlayerCount(); }
+        int PlayerSlotThunk(int playerIndex) { return Avatars::PlayerSlot(playerIndex); }
+        int GamePictureThunk(void) { return App::Picture(); }
+
+        int GfxTexUploadR8Thunk(int textureSlot, const unsigned char *coverage, int imageWidth, int imageHeight)
+        {
+            return Gfx::TexUpload(textureSlot, coverage, imageWidth, imageHeight, Gfx::TexFormat::R8) ? 1 : 0;
+        }
+
         unsigned QextHeapSizeMbThunk(void)
         {
             return qext_heap_size_mb();
-        }
-
-        void GfxPushOverlayPanelThunk(float positionX, float positionY, float width, float height, float cornerRadius,
-                                      float red, float green, float blue, float alpha)
-        {
-            Gfx::PushOverlayPanel(positionX, positionY, width, height, cornerRadius, red, green, blue, alpha);
-        }
-
-        int TopSelectionThunk(void)
-        {
-            return App::TopSel();
-        }
-
-        int BottomFocusThunk(void)
-        {
-            return App::BottomFocus() ? 1 : 0;
-        }
-
-        void SetBottomFocusThunk(int focused)
-        {
-            App::SetBottomFocus(focused != 0);
-        }
-
-        int BottomSelectionThunk(void)
-        {
-            return App::BottomSel();
-        }
-
-        void SetBottomSelectionThunk(int selection)
-        {
-            App::SetBottomSel(selection);
-        }
-
-        int MenuFromThunk(void)
-        {
-            return App::MenuFrom();
-        }
-
-        float MenuTThunk(void)
-        {
-            return App::MenuT();
-        }
-
-        int MenuDirThunk(void)
-        {
-            return App::MenuDir();
-        }
-
-        int MenuPhaseThunk(void)
-        {
-            return (int)App::MenuPhaseOf();
-        }
-
-        float MenuSlideXThunk(void)
-        {
-            if (App::MenuPhaseOf() != MenuPhase_Animating || App::MenuT() >= 1.0f) {
-                return 0.0f;
-            }
-
-            float progress = App::MenuT();
-
-            if (progress < 0.0f) {
-                progress = 0.0f;
-            }
-
-            if (progress > 1.0f) {
-                progress = 1.0f;
-            }
-
-            float eased = 1.0f - (1.0f - progress) * (1.0f - progress) * (1.0f - progress);
-            return -eased * (float)App::MenuDir() * 1920.0f;
-        }
-
-        void MenuJingleThunk(int tabIndex)
-        {
-            App::MenuJingle(tabIndex);
-        }
-
-        int HomeSubThunk(void)
-        {
-            return App::HomeSub();
-        }
-
-        void SetHomeSubThunk(int sub)
-        {
-            App::SetHomeSub(sub);
-        }
-
-        float HomeShiftYThunk(void)
-        {
-            return App::HomeShiftY();
-        }
-
-        int HomeShiftBusyThunk(void)
-        {
-            return App::HomeShiftBusy() ? 1 : 0;
         }
 
         int RowCountThunk(void)
@@ -588,91 +542,17 @@ namespace HostApi {
             App::SetSel(selection);
         }
 
-        int AppTopSwitchThunk(int delta)
-        {
-            App::TopSwitch(delta);
-            return 1;
-        }
-
-        int AppActivateBottomThunk(void)
-        {
-            App::ActivateBottom();
-            return 1;
-        }
-
         int AppActivateThunk(unsigned long long heldButtons)
         {
-            return App::Activate(heldButtons) ? 1 : 0;
+            (void)heldButtons;
+            return App::Activate() ? 1 : 0;
         }
 
         int PromptOpenGameThunk(unsigned long long heldButtons, unsigned long long launchTid)
         {
-            WPrompt::OpenCloseGame(heldButtons, launchTid);
-            return 1;
-        }
-
-        void OpenFolderViewThunk(unsigned long long folderId)
-        {
-            App::OpenFolderView(folderId);
-        }
-
-        void CloseFolderViewThunk(void)
-        {
-            App::CloseFolderView();
-        }
-
-        unsigned long long OpenFolderThunk(void)
-        {
-            return App::OpenFolder();
-        }
-
-        int FolderSelThunk(void)
-        {
-            return App::FolderSel();
-        }
-
-        void SetFolderSelThunk(int selection)
-        {
-            App::SetFolderSel(selection);
-        }
-
-        void SelectFolderRowThunk(unsigned long long folderId)
-        {
-            App::SelectFolderRow(folderId);
-        }
-
-        int TabFindByIdThunk(const char *tabId)
-        {
-            return Tabs::FindById(tabId);
-        }
-
-        int TabCountThunk(void)
-        {
-            return Tabs::Count();
-        }
-
-        int TabGlyphThunk(int tabIndex)
-        {
-            const MenuTab *tab = Tabs::Get(tabIndex);
-            return tab ? (int)tab->glyph : 0;
-        }
-
-        int TabHudSelectThunk(int tabIndex)
-        {
-            const MenuTab *tab = Tabs::Get(tabIndex);
-            return tab ? tab->hudSel : -1;
-        }
-
-        int TabHudDeselectThunk(int tabIndex)
-        {
-            const MenuTab *tab = Tabs::Get(tabIndex);
-            return tab ? tab->hudDesel : -1;
-        }
-
-        const char *TabIdAtThunk(int tabIndex)
-        {
-            const MenuTab *tab = Tabs::Get(tabIndex);
-            return tab ? tab->id : "";
+            (void)heldButtons;
+            (void)launchTid;
+            return 0;
         }
 
         const char *ClockAmPmThunk(void)
@@ -695,76 +575,9 @@ namespace HostApi {
             return PadIcon::Glyph();
         }
 
-        void PadIconColorThunk(float *redOut, float *greenOut, float *blueOut)
-        {
-            PadIcon::Color(redOut, greenOut, blueOut);
-        }
-
-        int SubmenuIsDynamicTabThunk(int tabIndex)
-        {
-            return Submenus::IsDynamicTab(tabIndex) ? 1 : 0;
-        }
-
-        int SubmenuTabColorThunk(int tabIndex, float *redOut, float *greenOut, float *blueOut)
-        {
-            return Submenus::TabColor(tabIndex, redOut, greenOut, blueOut) ? 1 : 0;
-        }
-
-        int WidgetHasThunk(const char *widgetName)
-        {
-            return DynamicWidgets::HasWidget(widgetName) ? 1 : 0;
-        }
-
-        void WidgetDrawAllThunk(void)
-        {
-            DynamicWidgets::DrawAll();
-        }
-
-        void IconsSyncTitleThunk(const u64 *titleIds, int *outputSlots, int rowCount, int focus)
-        {
-            Icons::Sync(titleIds, outputSlots, rowCount, focus);
-        }
-
         unsigned FontNextThunk(const char **textCursor)
         {
             return Font::Next(textCursor);
-        }
-
-        int ThemeTryColorThunk(const char *key, float *redOut, float *greenOut, float *blueOut)
-        {
-            return Theme::TryColor(key, redOut, greenOut, blueOut) ? 1 : 0;
-        }
-
-        void PopupOpenThunk(int layout, const char *titleText, const char *messageText, const char *const *labels,
-                            const float *swatches, int labelCount, int initialSelection, unsigned long long heldButtons)
-        {
-            WPopup::Open((WPopup::PopupLayout)layout, titleText, messageText, labels, swatches, labelCount,
-                         initialSelection, heldButtons);
-        }
-
-        void PopupCloseThunk(void)
-        {
-            WPopup::Close();
-        }
-
-        int PopupIsOpenThunk(void)
-        {
-            return WPopup::IsOpen() ? 1 : 0;
-        }
-
-        int PopupSelectionThunk(void)
-        {
-            return WPopup::Selection();
-        }
-
-        int PopupInputThunk(unsigned long long buttonsDown, unsigned long long buttonsHeld)
-        {
-            return (int)WPopup::Input(buttonsDown, buttonsHeld);
-        }
-
-        void PopupSetGridColumnsThunk(int columns)
-        {
-            WPopup::SetGridColumns(columns);
         }
 
         void RefreshTitlesThunk(void)
@@ -772,102 +585,9 @@ namespace HostApi {
             App::RefreshTitles();
         }
 
-        int LaunchGameRowThunk(unsigned long long titleId, int ejected, unsigned long long heldButtons)
-        {
-            return App::LaunchGameRow(titleId, ejected != 0, heldButtons) ? 1 : 0;
-        }
-
-        void GfxPushLayerThunk(int layer)
-        {
-            Gfx::PushLayer((Gfx::GfxLayer)layer);
-        }
-
-        void GfxPopLayerThunk(void)
-        {
-            Gfx::PopLayer();
-        }
-
-        void GfxPushPanelCornersThunk(float positionX, float positionY, float width, float height,
-                                      float cornerTopLeft, float cornerTopRight, float cornerBottomRight, float cornerBottomLeft,
-                                      float red, float green, float blue, float alpha)
-        {
-            Gfx::PushPanelCorners(positionX, positionY, width, height,
-                                  cornerTopLeft, cornerTopRight, cornerBottomRight, cornerBottomLeft,
-                                  red, green, blue, alpha);
-        }
-
-        void GfxPushOverlayQuadThunk(float positionX, float positionY, float width, float height,
-                                     float red, float green, float blue, float alpha)
-        {
-            Gfx::PushOverlayQuad(positionX, positionY, width, height, red, green, blue, alpha);
-        }
-
-        void GfxPushOverlayRingThunk(float positionX, float positionY, float width, float height,
-                                     float cornerRadius, float thickness)
-        {
-            Gfx::PushOverlayRing(positionX, positionY, width, height, cornerRadius, thickness);
-        }
-
-        int SubmenuDrawTabThunk(int tabIndex)
-        {
-            Submenus::DrawDynamicTab(tabIndex);
-            return 1;
-        }
-
-        int SubmenuInputTabThunk(int tabIndex, unsigned long long buttonsDown, unsigned long long buttonsHeld)
-        {
-            Submenus::InputDynamicTab(tabIndex, buttonsDown, buttonsHeld);
-            return 1;
-        }
-
-        int TouchRegisterCellThunk(int index, float x, float y, float w, float h)
-        {
-            return Touch::RegisterCell(index, x, y, w, h) ? 1 : 0;
-        }
-
-        int TouchHitTestThunk(int tab, float x, float y, int *indexOut)
-        {
-            return Touch::HitTest(tab, x, y, indexOut) ? 1 : 0;
-        }
-
-        int SubmenuDragThunk(int tabIndex, float moveX, float moveY, int phase)
-        {
-            return Submenus::Drag(tabIndex, moveX, moveY, phase);
-        }
-
-        int SubmenuTouchActionThunk(int tabIndex, int cellIndex)
-        {
-            return Submenus::TouchAction(tabIndex, cellIndex);
-        }
-
-        int SubmenuTapThunk(int tabIndex, float x, float y)
-        {
-            return Submenus::Tap(tabIndex, x, y);
-        }
-
-        int PopupCellAtThunk(float x, float y)
-        {
-            return WPopup::CellAt(x, y);
-        }
-
-        void PopupSelectCellThunk(int index)
-        {
-            WPopup::SetSelection(index);
-        }
-
         int TakeTapThunk(float *xOut, float *yOut)
         {
             return Touch::TakeTap(xOut, yOut) ? 1 : 0;
-        }
-
-        int SubmenuTouchDownThunk(int tabIndex, float x, float y)
-        {
-            return Submenus::TouchDown(tabIndex, x, y);
-        }
-
-        int SubmenuTouchUpThunk(int tabIndex, float x, float y)
-        {
-            return Submenus::TouchUp(tabIndex, x, y);
         }
 
         /// @brief Maximum pack asset read (8MB covers fonts and PNG art).
@@ -910,67 +630,11 @@ namespace HostApi {
             return (int)assetSize;
         }
 
-        int MenuButtonCountThunk(void)
-        {
-            return MenuPlugins::ButtonCount();
-        }
-
-        int MenuButtonTabThunk(int button)
-        {
-            return MenuPlugins::ButtonTab(button);
-        }
-
-        const char *MenuButtonLabelThunk(int button)
-        {
-            return MenuPlugins::ButtonLabel(button);
-        }
-
-        int MenuButtonIconThunk(int button)
-        {
-            return MenuPlugins::ButtonIconSlot(button);
-        }
-
-        int MenuButtonActivateThunk(int button)
-        {
-            return MenuPlugins::Activate(button);
-        }
-
-        int SubmenuFullTabIndexThunk(void)
-        {
-            return Submenus::FullTabIndex();
-        }
-
-        int SubmenuTabBackgroundColorThunk(int tabIndex, float *redOut, float *greenOut, float *blueOut)
-        {
-            return Submenus::TabBackgroundColor(tabIndex, redOut, greenOut, blueOut) ? 1 : 0;
-        }
-
-        int TabSetJingleThunk(int tabIndex, const char *jingle)
-        {
-            return Tabs::SetJingle(tabIndex, jingle) ? 1 : 0;
-        }
-
-        int LayoutFindNodeThunk(const char *type, struct LayoutNode *nodeOut)
-        {
-            return LayoutMod::FindNode(type, nodeOut) ? 1 : 0;
-        }
-
-        int LayoutTabCountThunk(void)
-        {
-            return LayoutMod::TabCount();
-        }
-
-        int LayoutTabAtThunk(int slot)
-        {
-            return LayoutMod::TabAt(slot);
-        }
-
         static const MenuHostApi s_hostApi = {
-            kMenuHostApiVersion,
+            kLayoutApiVersion,
             GfxPushPanelThunk,
             GfxPushIconThunk,
             GfxPushQuadThunk,
-            GfxPushSelectRingThunk,
             GfxTexAllocThunk,
             GfxTexValidThunk,
             GfxTexFreeThunk,
@@ -978,15 +642,9 @@ namespace HostApi {
             FontDrawThunk,
             FontMeasureThunk,
             FontCenteredThunk,
-            ThemeColorThunk,
-            ThemeMenuColorThunk,
-            ThemeMenuAccentThunk,
             ThemeIsDarkThunk,
             IconsHudSlotThunk,
-            LayoutShiftXThunk,
-            AppMenuThunk,
             AppTimeThunk,
-            SwitchMenuByIdThunk,
             ClockTimeStrThunk,
             ClockBattThunk,
             ClockChargingThunk,
@@ -995,17 +653,6 @@ namespace HostApi {
             ClockPlaneThunk,
             SfxPlayByNameThunk,
             LogTextThunk,
-            TopFocusThunk,
-            SetTopFocusThunk,
-            SetTopSelectionThunk,
-            ThemeCountThunk,
-            ThemeNameThunk,
-            SetThemeThunk,
-            GetThemeThunk,
-            ThemePreviewThunk,
-            ThemeFileDataThunk,
-            ThemeTabColorThunk,
-            ThemeTabAccentThunk,
             QextRefreshTitlesThunk,
             QextTitleCountThunk,
             QextTitleIdThunk,
@@ -1042,92 +689,21 @@ namespace HostApi {
             QextAlbumMovieReadThunk,
             QextAlbumMovieCloseThunk,
             QextHeapSetThunk,
-            GfxPushOverlayPanelThunk,
-            TopSelectionThunk,
-            BottomFocusThunk,
-            SetBottomFocusThunk,
-            BottomSelectionThunk,
-            SetBottomSelectionThunk,
-            MenuFromThunk,
-            MenuTThunk,
-            MenuDirThunk,
-            MenuPhaseThunk,
-            MenuJingleThunk,
-            HomeSubThunk,
-            SetHomeSubThunk,
-            HomeShiftYThunk,
-            HomeShiftBusyThunk,
             RowCountThunk,
             RowAtThunk,
             AppSelectionThunk,
             AppSetSelectionThunk,
-            TabFindByIdThunk,
-            TabCountThunk,
-            TabGlyphThunk,
-            TabHudSelectThunk,
-            TabHudDeselectThunk,
-            TabIdAtThunk,
             ClockAmPmThunk,
             AvatarCountThunk,
             AvatarSlotThunk,
             PadGlyphThunk,
-            PadIconColorThunk,
-            SubmenuIsDynamicTabThunk,
-            SubmenuTabColorThunk,
-            WidgetHasThunk,
-            WidgetDrawAllThunk,
-            IconsSyncTitleThunk,
             FontNextThunk,
-            ThemeTryColorThunk,
-            PopupOpenThunk,
-            PopupCloseThunk,
-            PopupIsOpenThunk,
-            PopupSelectionThunk,
-            PopupInputThunk,
-            PopupSetGridColumnsThunk,
             RefreshTitlesThunk,
-            LaunchGameRowThunk,
-            GfxPushLayerThunk,
-            GfxPopLayerThunk,
-            GfxPushPanelCornersThunk,
-            GfxPushOverlayQuadThunk,
-            GfxPushOverlayRingThunk,
-            SubmenuDrawTabThunk,
-            SubmenuInputTabThunk,
-            SubmenuFullTabIndexThunk,
-            SubmenuTabBackgroundColorThunk,
-            TabSetJingleThunk,
-            LayoutFindNodeThunk,
-            AppTopSwitchThunk,
-            AppActivateBottomThunk,
             AppActivateThunk,
             PromptOpenGameThunk,
-            OpenFolderViewThunk,
-            CloseFolderViewThunk,
-            OpenFolderThunk,
-            FolderSelThunk,
-            SetFolderSelThunk,
-            SelectFolderRowThunk,
-            LayoutTabCountThunk,
-            LayoutTabAtThunk,
-            MenuSlideXThunk,
-            TouchRegisterCellThunk,
-            TouchHitTestThunk,
-            SubmenuDragThunk,
-            SubmenuTouchActionThunk,
-            SubmenuTapThunk,
-            PopupCellAtThunk,
-            PopupSelectCellThunk,
             TakeTapThunk,
-            SubmenuTouchDownThunk,
-            SubmenuTouchUpThunk,
             PackAssetSizeThunk,
             PackAssetReadThunk,
-            MenuButtonCountThunk,
-            MenuButtonTabThunk,
-            MenuButtonLabelThunk,
-            MenuButtonIconThunk,
-            MenuButtonActivateThunk,
             GfxIdentityRegisterThunk,
             GfxIdentityBindThunk,
             GfxIdentityPurgeThunk,
@@ -1137,6 +713,76 @@ namespace HostApi {
             QextArenaFreeBytesThunk,
             QextArenaSizeThunk,
             QextHeapSizeMbThunk,
+            QextSetsysGetColorSetThunk,
+            QextSetsysSetColorSetThunk,
+            QextSetsysGetLockScreenThunk,
+            QextSetsysSetLockScreenThunk,
+            QextSetsysGetBacklightThunk,
+            QextSetsysSetBacklightThunk,
+            QextSetsysGetTvThunk,
+            QextSetsysSetTvThunk,
+            QextSetsysGetAudioVolumeThunk,
+            QextSetsysSetAudioVolumeThunk,
+            QextSetsysGetNotificationsThunk,
+            QextSetsysSetNotificationsThunk,
+            QextSetsysGetPrimaryAlbumStorageThunk,
+            QextSetsysSetPrimaryAlbumStorageThunk,
+            QextSetsysGetVibrationVolumeThunk,
+            QextSetsysSetVibrationVolumeThunk,
+            QextSetsysGetSettingsItemThunk,
+            QextWifiEnabledThunk,
+            QextWifiSetEnabledThunk,
+            QextWifiConnectStartThunk,
+            QextWifiConnectSavedStartThunk,
+            QextWifiTestStartThunk,
+            QextWifiJobStateThunk,
+            QextWifiJobResultThunk,
+            QextWifiIpThunk,
+            QextWifiSavedListThunk,
+            QextWifiSavedSettingsThunk,
+            QextWifiSetIpThunk,
+            QextWifiSetProxyThunk,
+            QextWifiRemoveThunk,
+            QextSwkbdShowThunk,
+            QextWifiConnectProfileStartThunk,
+            QextWifiStatusThunk,
+            QextWifiScanStartThunk,
+            QextWifiScanStateThunk,
+            QextWifiScanCountThunk,
+            QextWifiScanStepThunk,
+            SfxPlayLinkThunk,
+            QextTitleVersionThunk,
+            QextTitlePublisherThunk,
+            QextTitleRenameThunk,
+            IconsSmallThunk,
+            GfxTexUploadR8Thunk,
+            QextUpdateStateThunk,
+            QextUpdateProgressThunk,
+            QextUpdateStartThunk,
+            QextUpdateJobThunk,
+            QextUpdateCancelThunk,
+            QextUpdateErrorThunk,
+            QextDownloadDetailsThunk,
+            QextDownloadLaunchableThunk,
+            QextTitleInstalledThunk,
+            QextOpenLegalThunk,
+            QextRightsBeginThunk,
+            QextRightsRunThunk,
+            QextRightsPollThunk,
+            QextRightsCancelThunk,
+            QextRightsScreenThunk,
+            QextTitleDataThunk,
+            QextSaveTransferThunk,
+            QextGameCloseThunk,
+            HoldTitlesThunk,
+            PlayerCountThunk,
+            PlayerSlotThunk,
+            GamePictureThunk,
+            AvatarNameThunk,
+            AvatarPictureThunk,
+            QextUserNeededThunk,
+            QextUserChooseThunk,
+            QextUserCreateThunk,
         };
 
     } // namespace

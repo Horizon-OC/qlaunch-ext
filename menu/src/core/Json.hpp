@@ -13,13 +13,21 @@ struct JxTok {
     int size;  /* children count  */
 };
 
-constexpr int kJsonMaxTokens = 512;
+/// @brief Upper bound on tokens per document (guards against runaway input).
+///        The table is sized to each document, so this is not a per-doc cost.
+constexpr int kJsonMaxTokens = 1 << 18;
 
-/// @brief Parsed JSON document: source text plus token table.
+/// @brief Parsed JSON document: source text plus a heap-backed token table.
+///        Owns its token array; freed on destruction. Not copyable.
 struct JxDoc {
-    const char *text;
-    JxTok toks[kJsonMaxTokens];
-    int count;
+    const char *text = nullptr;
+    JxTok *toks = nullptr;  /* count entries, owned */
+    int count = 0;
+
+    JxDoc() = default;
+    ~JxDoc();
+    JxDoc(const JxDoc &) = delete;
+    JxDoc &operator=(const JxDoc &) = delete;
 };
 
 namespace Jx {

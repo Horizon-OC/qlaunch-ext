@@ -1,41 +1,63 @@
 #pragma once
-#include "Layout.hpp"
+#include <switch.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
     constexpr int kAppNameMax = 192;
-    constexpr int kPopupMaxItems = 12;
-    constexpr int kPopupTextMax = 192;
 
-    constexpr int kPopupLayoutList = 0;
-    constexpr int kPopupLayoutRow = 1;
+    /// @brief Saved Wi-Fi profile (layout matches the loader's QextWifiSaved).
+    typedef struct QextWifiSaved {
+        unsigned char uuid[16];
+        char name[0x41];
+        char ssid[0x21];
+        unsigned int authentication;
+        unsigned int encryption;
+        unsigned int interfaceType;
+    } QextWifiSaved;
 
-    constexpr int kPopupResultNone = 0;
-    constexpr int kPopupResultConfirmed = 1;
-    constexpr int kPopupResultCancelled = 2;
+    /// @brief Current connection (layout matches the loader's QextWifiStatus).
+    typedef struct QextWifiStatus {
+        int connected;
+        int connectionType;
+        unsigned int strength;
+        unsigned char uuid[16];
+    } QextWifiStatus;
 
-    /// @brief One row in the home game strip (owned by menu.dnro).
+    /// @brief A download, or the installation after it (matches the loader's QextDownload).
+    typedef struct QextDownload {
+        int installing;  /* the download is done and being applied */
+        int failed;
+        int waiting;     /* downloaded; the suspended software must close first */
+        int running;     /* 0 while it waits */
+        int first;       /* at the front of the queue */
+        int minutesLeft; /* 0 when unknown */
+        float percent;
+    } QextDownload;
+
+    /// @brief IP, DNS and proxy settings of a saved profile (matches the loader).
+    typedef struct QextWifiNetSettings {
+        int ipAuto;
+        char ip[16];
+        char mask[16];
+        char gateway[16];
+        int dnsAuto;
+        char dns1[16];
+        char dns2[16];
+        int proxyEnabled;
+        unsigned int proxyPort;
+        char proxyHost[0x65];
+    } QextWifiNetSettings;
+
+    /// @brief One title of the home row.
     struct AppRow {
-        bool isGame;
-        bool isFolder;
         u64 tid;
-        u64 folderId;
-        int folderColor;
-        int applet;
-        int iconSlot;
-        bool ejected;
+        int iconSlot;    /* icon texture, or -1 while it loads */
+        bool onGameCard; /* game card title */
+        bool ejected;    /* its card is not inserted */
         char name[kAppNameMax];
-    };
-
-    constexpr int kMenuHostApiVersion = 1;
-
-    struct WidgetDrawContext {
-        float slotX;
-        float slotY;
-        float slotWidth;
-        float slotHeight;
+        int mark;        /* v9: symbol before the title, see qext_title_mark */
     };
 
     struct MenuHostApi {
@@ -48,8 +70,6 @@ extern "C" {
                                 float leftU, float topV, float rightU, float bottomV, float edgeBlend, float alpha);
         void (*gfxPushQuad)(float positionX, float positionY, float width, float height,
                             float red, float green, float blue, float alpha);
-        void (*gfxPushSelectRing)(float positionX, float positionY, float width, float height,
-                                  float cornerRadius, float thickness);
         int (*gfxTexAlloc)(void);
         int (*gfxTexValid)(int textureSlot);
         void (*gfxTexFree)(int textureSlot);
@@ -59,15 +79,9 @@ extern "C" {
         float (*fontMeasure)(const char *text, float pixelSize);
         void (*fontCentered)(const char *text, float centerX, float baselineY, float pixelSize, float maxWidth,
                              float red, float green, float blue, float alpha);
-        void (*themeColor)(const char *key, float *redOut, float *greenOut, float *blueOut);
-        void (*themeMenuColor)(int menuIndex, float *redOut, float *greenOut, float *blueOut);
-        void (*themeMenuAccent)(int menuIndex, float *redOut, float *greenOut, float *blueOut);
         int (*themeIsDark)(void);
         int (*iconsHudSlot)(int hudId);
-        float (*layoutShiftX)(void);
-        int (*appMenu)(void);
         float (*appTime)(void);
-        void (*switchMenuById)(const char *tabId);
         const char *(*clockTimeStr)(void);
         unsigned (*clockBatt)(void);
         int (*clockCharging)(void);
@@ -76,17 +90,6 @@ extern "C" {
         int (*clockPlane)(void);
         void (*sfxPlayByName)(const char *clipName);
         void (*logText)(const char *text);
-        int (*topFocus)(void);
-        void (*setTopFocus)(int focused);
-        void (*setTopSelection)(int tabIndex);
-        int (*themeCount)(void);
-        const char *(*themeName)(int themeIndex);
-        int (*setTheme)(int themeIndex);
-        int (*getTheme)(void);
-        void (*themePreview)(int themeIndex, float *redOut, float *greenOut, float *blueOut);
-        int (*themeFileData)(const unsigned char **outputData, unsigned *outputSize);
-        void (*themeTabColor)(const char *tabId, float *redOut, float *greenOut, float *blueOut);
-        void (*themeTabAccent)(const char *tabId, float *redOut, float *greenOut, float *blueOut);
         int (*qextRefreshTitles)(void);
         int (*qextTitleCount)(void);
         unsigned long long (*qextTitleId)(int titleIndex);
@@ -123,93 +126,21 @@ extern "C" {
         int (*qextAlbumMovieRead)(unsigned long long offset, void *outputBuffer, unsigned bufferCapacity);
         void (*qextAlbumMovieClose)(void);
         int (*qextHeapSet)(int heapProfile);
-        void (*gfxPushOverlayPanel)(float,float,float,float,float,float,float,float,float);
-        /* Layout + Home module surface (append-only additions). */
-        int (*topSelection)(void);
-        int (*bottomFocus)(void);
-        void (*setBottomFocus)(int focused);
-        int (*bottomSelection)(void);
-        void (*setBottomSelection)(int selection);
-        int (*menuFrom)(void);
-        float (*menuT)(void);
-        int (*menuDir)(void);
-        int (*menuPhase)(void);
-        void (*menuJingle)(int tabIndex);
-        int (*homeSub)(void);
-        void (*setHomeSub)(int sub);
-        float (*homeShiftY)(void);
-        int (*homeShiftBusy)(void);
         int (*rowCount)(void);
         const AppRow* (*rowAt)(int rowIndex);
         int (*appSelection)(void);
         void (*appSetSelection)(int selection);
-        int (*tabFindById)(const char *tabId);
-        int (*tabCount)(void);
-        int (*tabGlyph)(int tabIndex);
-        int (*tabHudSelect)(int tabIndex);
-        int (*tabHudDeselect)(int tabIndex);
-        const char* (*tabIdAt)(int tabIndex);
         const char* (*clockAmPm)(void);
         int (*avatarCount)(void);
         int (*avatarSlot)(int avatarIndex);
         unsigned (*padGlyph)(void);
-        void (*padIconColor)(float*, float*, float*);
-        int (*submenuIsDynamicTab)(int tabIndex);
-        int (*submenuTabColor)(int tabIndex, float*, float*, float*);
-        int (*widgetHas)(const char *widgetName);
-        void (*widgetDrawAll)(void);
-        void (*iconsSyncTitle)(const u64*, int*, int count, int focus);
         unsigned (*fontNext)(const char**);
-        int (*themeTryColor)(const char*, float*, float*, float*);
-        void (*popupOpen)(int layout, const char*, const char*, const char* const*, const float*, int, int, unsigned long long);
-        void (*popupClose)(void);
-        int (*popupIsOpen)(void);
-        int (*popupSelection)(void);
-        int (*popupInput)(unsigned long long, unsigned long long);
-        void (*popupSetGridColumns)(int columns);
         void (*refreshTitles)(void);
-        int (*launchGameRow)(unsigned long long, int ejected, unsigned long long);
-        void (*gfxPushLayer)(int layer);
-        void (*gfxPopLayer)(void);
-        void (*gfxPushPanelCorners)(float,float,float,float, float,float,float,float, float,float,float,float);
-        void (*gfxPushOverlayQuad)(float,float,float,float, float,float,float,float);
-        void (*gfxPushOverlayRing)(float,float,float,float,float,float);
-        int (*submenuDrawTab)(int tabIndex);
-        int (*submenuInputTab)(int tabIndex, unsigned long long buttonsDown, unsigned long long buttonsHeld);
-        int (*submenuFullTabIndex)(void);
-        int (*submenuTabBackgroundColor)(int tabIndex, float*, float*, float*);
-        int (*tabSetJingle)(int tabIndex, const char *jingle);
-        int (*layoutFindNode)(const char *type, struct LayoutNode *nodeOut);
-        int (*appTopSwitch)(int delta);
-        int (*appActivateBottom)(void);
         int (*appActivate)(unsigned long long heldButtons);
-        int (*promptOpenGame)(unsigned long long heldButtons, unsigned long long launchTid);
-        void (*openFolderView)(unsigned long long folderId);
-        void (*closeFolderView)(void);
-        unsigned long long (*openFolder)(void);
-        int (*folderSel)(void);
-        void (*setFolderSel)(int selection);
-        void (*selectFolderRow)(unsigned long long folderId);
-        int (*layoutTabCount)(void);
-        int (*layoutTabAt)(int slot);
-        float (*menuSlideX)(void);
-        int (*touchRegisterCell)(int index, float x, float y, float w, float h);
-        int (*touchHitTest)(int tabIndex, float x, float y, int *indexOut);
-        int (*submenuDrag)(int tabIndex, float moveX, float moveY, int phase);
-        int (*submenuTouchAction)(int tabIndex, int cellIndex);
-        int (*submenuTap)(int tabIndex, float x, float y);
-        int (*popupCellAt)(float x, float y);
-        void (*popupSelectCell)(int index);
+        int (*promptOpenGame)(unsigned long long heldButtons, unsigned long long launchTid); /* gone; does nothing */
         int (*takeTap)(float *xOut, float *yOut);
-        int (*submenuTouchDown)(int tabIndex, float x, float y);
-        int (*submenuTouchUp)(int tabIndex, float x, float y);
         int (*packAssetSize)(const char *assetName);
         int (*packAssetRead)(const char *assetName, void *outputBuffer, unsigned bufferCapacity);
-        int (*menuButtonCount)(void);
-        int (*menuButtonTab)(int button);
-        const char *(*menuButtonLabel)(int button);
-        int (*menuButtonIcon)(int button);
-        int (*menuButtonActivate)(int button);
         void (*gfxIdentityRegister)(const char *id, int persistent);
         void (*gfxIdentityBind)(const char *id, int slot);
         void (*gfxIdentityPurge)(const char *id);
@@ -220,25 +151,99 @@ extern "C" {
         unsigned long (*qextArenaFreeBytes)(void);
         unsigned long (*qextArenaSize)(void);
         unsigned (*qextHeapSizeMb)(void);
+        /* set:sys and WiFi (append-only). Result 0 = success. */
+        unsigned (*qextSetsysGetColorSet)(ColorSetId *out);
+        unsigned (*qextSetsysSetColorSet)(ColorSetId id);
+        unsigned (*qextSetsysGetLockScreen)(int *out);
+        unsigned (*qextSetsysSetLockScreen)(int on);
+        unsigned (*qextSetsysGetBacklight)(SetSysBacklightSettings *out);
+        unsigned (*qextSetsysSetBacklight)(const SetSysBacklightSettings *in);
+        unsigned (*qextSetsysGetTv)(SetSysTvSettings *out);
+        unsigned (*qextSetsysSetTv)(const SetSysTvSettings *in);
+        unsigned (*qextSetsysGetAudioVolume)(int device, SetSysAudioVolume *out);
+        unsigned (*qextSetsysSetAudioVolume)(int device, const SetSysAudioVolume *in);
+        unsigned (*qextSetsysGetNotifications)(SetSysNotificationSettings *out);
+        unsigned (*qextSetsysSetNotifications)(const SetSysNotificationSettings *in);
+        unsigned (*qextSetsysGetPrimaryAlbumStorage)(int *out);
+        unsigned (*qextSetsysSetPrimaryAlbumStorage)(int storage);
+        unsigned (*qextSetsysGetVibrationVolume)(float *out);
+        unsigned (*qextSetsysSetVibrationVolume)(float volume);
+        unsigned (*qextSetsysGetSettingsItem)(const char *name, const char *key, void *out,
+                                              unsigned long cap, unsigned long long *sizeOut);
+        int (*qextWifiEnabled)(void);
+        unsigned (*qextWifiSetEnabled)(int on);
+        int (*qextWifiConnectStart)(const char *ssid, const char *passphrase);
+        int (*qextWifiConnectSavedStart)(void);
+        int (*qextWifiTestStart)(const char *host);
+        int (*qextWifiJobState)(void);
+        unsigned (*qextWifiJobResult)(void);
+        int (*qextWifiIp)(char *out, unsigned cap);
+        int (*qextWifiSavedList)(QextWifiSaved *out, int max);
+        unsigned (*qextWifiSavedSettings)(const unsigned char *uuid, QextWifiNetSettings *out);
+        unsigned (*qextWifiSetIp)(const unsigned char *uuid, int ipAuto, const char *ip, const char *mask,
+                                  const char *gateway, int dnsAuto, const char *dns1, const char *dns2);
+        unsigned (*qextWifiSetProxy)(const unsigned char *uuid, int enabled, const char *host, unsigned port);
+        unsigned (*qextWifiRemove)(const unsigned char *uuid);
+        /* Software keyboard: writes UTF-8 to out. Returns bytes, or negative on cancel. */
+        int (*qextSwkbdShow)(const char *initialText, const char *headerText, unsigned maxLength,
+                             char *out, unsigned cap);
+        int (*qextWifiConnectProfileStart)(const unsigned char *uuid);
+        unsigned (*qextWifiStatus)(QextWifiStatus *out);
+        int (*qextWifiScanStart)(void);
+        int (*qextWifiScanState)(void);
+        unsigned (*qextWifiScanCount)(void);
+        int (*qextWifiScanStep)(void);
+        /* v2 (append-only): plays the S2 link-table sound for element/event; delay in frames.
+           Returns 1 when a link matched, 0 otherwise (callers fall back to sfxPlayByName). */
+        int (*sfxPlayLink)(const char *element, const char *event, float pitch);
+        /* v3 (append-only): software details for the options screen. */
+        int (*qextTitleVersion)(int titleIndex, char *outputBuffer, unsigned outputCapacity);
+        int (*qextTitlePublisher)(int titleIndex, char *outputBuffer, unsigned outputCapacity);
+        int (*qextTitleRename)(unsigned long long titleId, const char *name); /* 0 on success */
+        /* Icon shrunk to size x size framebuffer pixels: texture slot, or -1. The last two are kept. */
+        int (*iconsSmall)(unsigned long long titleId, int size);
+        /* v4 (append-only): upload 8-bit coverage as white with alpha, without a full-size copy; at most 1024 wide. */
+        int (*gfxTexUploadR8)(int textureSlot, const unsigned char *coverage, int imageWidth, int imageHeight);
+        /* v5 (append-only): software updates; the values are described in Qext.hpp. */
+        int (*qextUpdateState)(unsigned long long titleId);
+        float (*qextUpdateProgress)(unsigned long long titleId);
+        int (*qextUpdateStart)(unsigned long long titleId, int task);
+        int (*qextUpdateJob)(void);
+        void (*qextUpdateCancel)(void);
+        int (*qextUpdateError)(void);
+        /* v6 (append-only): the download dialog; qextUpdateStart got its task. */
+        int (*qextDownloadDetails)(unsigned long long titleId, QextDownload *out);
+        int (*qextDownloadLaunchable)(unsigned long long titleId);
+        /* v7 (append-only): the documents of a title. Page: 0 important, 1 IP notices, 2 support. */
+        int (*qextTitleInstalled)(unsigned long long titleId);
+        unsigned (*qextOpenLegal)(unsigned long long titleId, int page); /* 0 on success */
+        /* v8 (append-only): the check before a title starts; the values are described in Qext.hpp. */
+        int (*qextRightsBegin)(unsigned long long titleId);
+        int (*qextRightsRun)(void);
+        int (*qextRightsPoll)(void);
+        void (*qextRightsCancel)(void);
+        int (*qextRightsScreen)(void);
+        /* v10 (append-only): deleting software, save data transfer, closing software; the values are described in Qext.hpp. */
+        int (*qextTitleData)(unsigned long long titleId);
+        unsigned (*qextSaveTransfer)(unsigned long long titleId); /* 0 on success */
+        unsigned (*qextGameClose)(int force);
+        /* Keep the title list as it is while titles come and go: 0 follow it again (it catches up in
+           the next frame), 1 keep it, 2 keep it and ignore the HOME button. */
+        void (*holdTitles)(int mode);
+        /* v11 (append-only): the running software. appActivate now only starts or resumes the selected title
+           and gives 1 when that worked; its sound and what is on screen are the layout's. */
+        int (*playerCount)(void);          /* users it has open, at most 4 */
+        int (*playerSlot)(int playerIndex); /* their round pictures, 48 pixels; -1 without one */
+        int (*gamePicture)(void);          /* its last picture, 1280x720; -1 without one */
+        /* v12 (append-only) */
+        const char *(*avatarName)(int avatarIndex);         /* the user's nickname; empty when unknown */
+        /* v13 (append-only): the user selection; the values are described in Qext.hpp. */
+        int (*avatarPicture)(int avatarIndex);              /* round, 120 pixels; -1 without one */
+        int (*qextUserNeeded)(unsigned long long titleId);
+        int (*qextUserChoose)(unsigned long long titleId, int userIndex);
+        /* v14 (append-only) */
+        void (*qextUserCreate)(void); /* the system's "add user" screen; the avatars follow. Blocks. */
     };
-
-    /// @brief Fill background, ink, and accent colors from the theme configuration.
-    /// @param hostApi Host API.
-    /// @param tabId Tab id (for example "settings").
-    /// @param backgroundOut Background output (3 floats).
-    /// @param inkOut Ink output (3 floats).
-    /// @param accentOut Accent output (3 floats).
-    static inline void MenuHostThemeColors(const struct MenuHostApi *hostApi, const char *tabId,
-                                           float backgroundOut[3], float inkOut[3], float accentOut[3])
-    {
-        if (!hostApi || !tabId || !backgroundOut || !inkOut || !accentOut) {
-            return;
-        }
-
-        hostApi->themeTabColor(tabId, &backgroundOut[0], &backgroundOut[1], &backgroundOut[2]);
-        hostApi->themeColor("ink", &inkOut[0], &inkOut[1], &inkOut[2]);
-        hostApi->themeTabAccent(tabId, &accentOut[0], &accentOut[1], &accentOut[2]);
-    }
 
 #ifdef __cplusplus
 }

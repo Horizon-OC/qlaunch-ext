@@ -45,7 +45,6 @@ namespace fwd {
     /// @brief Last logged donor + tile count, so steady state stays quiet.
     static u64 s_loggedDonor = 0;
     static int s_loggedCount = -1;
-    static bool s_loggedNoDonor = false;
 
     /// @brief Parse a hex title id, tolerating a 0x prefix and case.
     /// @param s Text to parse.
@@ -81,6 +80,7 @@ namespace fwd {
     }
 
     /// @brief Read the shared donor from the plugin config.
+    /// Without one the loader chooses.
     static void ReadPluginConfig()
     {
         s_DonorTitle = 0;
@@ -311,17 +311,6 @@ namespace fwd {
     {
         ReadPluginConfig();
         s_count = 0;
-        if (s_DonorTitle == 0) {
-            if (!s_loggedNoDonor) {
-                s_loggedNoDonor = true;
-                logging::LogLine("[fwd] ERROR: No donor set, can't initialize");
-            }
-            s_loggedDonor = 0;
-            s_loggedCount = -1;
-            return;
-        }
-        s_loggedNoDonor = false;
-
         mkdir(kForwarderConfigDir, 0777);
         static char files[kMaxFiles][256];
 

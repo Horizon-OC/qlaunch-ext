@@ -8,6 +8,11 @@
 
 #include "../third_party/jsmn.h"
 
+JxDoc::~JxDoc()
+{
+    free(toks);
+}
+
 namespace Jx {
 
     /// @brief Skip a token's whole subtree.
@@ -38,22 +43,32 @@ namespace Jx {
     /// @return True when at least one token parsed.
     bool Parse(JxDoc &d, const char *text, unsigned len)
 {
-    d.text = text;
+    /* Drop any table from a previous parse into this document. */
+    free(d.toks);
+    d.toks = nullptr;
     d.count = 0;
+    d.text = text;
     if (!text || !len || len > 0x100000)
         return false;
     jsmn_parser p;
     jsmn_init(&p);
     int r = jsmn_parse(&p, text, len, NULL, 0);
-    if (r < 0 || r > kJsonMaxTokens)
+    if (r <= 0 || r > kJsonMaxTokens)
         return false;
     jsmntok_t *tmp = (jsmntok_t *)malloc(sizeof(jsmntok_t) * (unsigned)r);
     if (!tmp)
         return false;
+    d.toks = (JxTok *)malloc(sizeof(JxTok) * (unsigned)r);
+    if (!d.toks) {
+        free(tmp);
+        return false;
+    }
     jsmn_init(&p);
     r = jsmn_parse(&p, text, len, tmp, r);
     if (r < 0) {
         free(tmp);
+        free(d.toks);
+        d.toks = nullptr;
         return false;
     }
     for (int tokenIndex = 0; tokenIndex < r; tokenIndex++) {
@@ -209,6 +224,12 @@ namespace Jx {
             out[(*pos)++] = (char)(0xC0 | (cp >> 6));
             out[(*pos)++] = (char)(0x80 | (cp & 0x3F));
         }
+    } else if (cp < 0x10000 && (cp < 0xD800 || cp > 0xDFFF)) {
+        if (*pos + 3 < cap) {
+            out[(*pos)++] = (char)(0xE0 | (cp >> 12));
+            out[(*pos)++] = (char)(0x80 | ((cp >> 6) & 0x3F));
+            out[(*pos)++] = (char)(0x80 | (cp & 0x3F));
+        }
     } else {
         if (*pos + 1 < cap)
             out[(*pos)++] = (char)63;
@@ -258,7 +279,7 @@ namespace Jx {
             } else
                 EmitUtf8(out, &pos, cap, (unsigned char)e);
         } else {
-            EmitUtf8(out, &pos, cap, (unsigned char)c);
+            out[pos++] = c; /* the text is already UTF-8 */
         }
     }
     out[pos] = 0;

@@ -26,6 +26,17 @@ int Icon(int index, void *out, unsigned cap);
 
 /* Is the gamecard present */
 int Ejected(int index);
+/* Whether the title lives on a gamecard (inserted or not) */
+int OnGameCard(int index);
+/* Symbol before the title on the home screen, as in stock. */
+enum Mark {
+    Mark_None = 0,
+    Mark_CardLoaded = 1,    /* its virtual game card is loaded on this system */
+    Mark_CardNotLoaded = 2, /* its virtual game card is somewhere else */
+    Mark_Attention = 3,
+    Mark_Cloud = 4,         /* its data has to be downloaded */
+};
+int MarkAt(int index);
 /* Whether a tid is a virtual (plugin-provided) title. */
 int IsVirtual(u64 tid);
 /* Rename any known title, virtual or not (empty or blank names rejected). */

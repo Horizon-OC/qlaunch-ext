@@ -4,7 +4,6 @@
 
 #include "Gfx.hpp"
 #include "Log.hpp"
-#include "Theme.hpp"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <string.h>
@@ -24,6 +23,8 @@ namespace Gfx {
         constexpr int kGfxRingCornerSegments = 6;
         constexpr int kGfxRingMaxPoints = 64;
         constexpr int kGfxTempVertices = 512;
+        /* Whole triangles only: SDL drops a batch whose vertex count is not a multiple of 3. */
+        constexpr int kGfxBatchVertices = 4095;
 
         /// @brief Display device state, part of the single graphics state.
         struct GfxDevice {
@@ -170,7 +171,7 @@ namespace Gfx {
             s_batch.texture = texture;
 
             while (doneCount < vertexCount) {
-                int roomCount = 4096 - s_batch.vertexCount;
+                int roomCount = kGfxBatchVertices - s_batch.vertexCount;
                 int takeCount = vertexCount - doneCount;
 
                 if (takeCount > roomCount) {
@@ -973,6 +974,33 @@ namespace Gfx {
         s_textureStore.streaming[slot] = 0;
     }
 
+    /// @brief Heap left free for everything else when a texture is created.
+    static constexpr size_t kTexHeapReserve = 512u * 1024u;
+
+    /// @brief Whether the heap can back a new w*h RGBA texture.
+    /// neko3d aborts the whole process (and so the console) when a memory
+    /// block allocation fails, before SDL can report it, so check first.
+    /// @param w Texture width.
+    /// @param h Texture height.
+    /// @return False when the texture must be skipped.
+    static bool TexFitsHeap(int w, int h)
+    {
+        /* Pitch-linear rows are 64-byte aligned. */
+        size_t bytes = (((size_t)w * 4u + 63u) & ~(size_t)63u) * (size_t)h;
+        /* volatile: GCC may otherwise drop the malloc/free pair and assume success. */
+        void *volatile probe = malloc(bytes + kTexHeapReserve);
+        if (!probe) {
+            static bool s_logged = false;
+            if (!s_logged) {
+                s_logged = true;
+                Log::Line("[menu] heap full, skipping %dx%d texture", w, h);
+            }
+            return false;
+        }
+        free(probe);
+        return true;
+    }
+
     bool TexUpload(int slot, const uint8_t *px, int w, int h, TexFormat fmt)
     {
         SDL_Rect rect;
@@ -983,6 +1011,8 @@ namespace Gfx {
             s_textureStore.handles[slot] = NULL;
         }
         if (!s_textureStore.handles[slot]) {
+            if (!TexFitsHeap(w, h))
+                return false;
             s_textureStore.handles[slot] = SDL_CreateTexture(s_device.renderer, SDL_PIXELFORMAT_ABGR8888,
                                             SDL_TEXTUREACCESS_STATIC, w, h);
             if (!s_textureStore.handles[slot])
@@ -1032,6 +1062,8 @@ namespace Gfx {
             s_textureStore.handles[slot] = NULL;
         }
         if (!s_textureStore.handles[slot]) {
+            if (!TexFitsHeap(w, h))
+                return false;
             s_textureStore.handles[slot] = SDL_CreateTexture(s_device.renderer, SDL_PIXELFORMAT_ABGR8888,
                                             SDL_TEXTUREACCESS_STREAMING, w, h);
             if (!s_textureStore.handles[slot])
@@ -1206,38 +1238,6 @@ namespace Gfx {
         return quadId;
     }
 
-    /// @brief Resolve the select-ring gradient stops (theme or builtin).
-    /// TryColor leaves missing stops at their fallback values.
-    /// @param stops Output RGB triples.
-    static void RingColors(float stops[4][3])
-    {
-        static const char *keys[4] = { "ring0", "ring1", "ring2", "ring3" };
-        static const float fallback[4][3] = {
-            { 0.537f, 0.584f, 0.945f },
-            { 0.384f, 0.588f, 0.949f },
-            { 0.863f, 0.722f, 0.875f },
-            { 1.0f, 1.0f, 1.0f },
-        };
-
-        for (int stop = 0; stop < 4; stop++) {
-            stops[stop][0] = fallback[stop][0];
-            stops[stop][1] = fallback[stop][1];
-            stops[stop][2] = fallback[stop][2];
-            Theme::TryColor(keys[stop], &stops[stop][0], &stops[stop][1], &stops[stop][2]);
-        }
-    }
-
-    void PushSelectRing(float positionX, float positionY, float width, float height, float cornerRadius, float ringThickness)
-    {
-        float stops[4][3];
-        RingColors(stops);
-        float ringColor0[4] = { stops[0][0], stops[0][1], stops[0][2], 1.0f };
-        float ringColor1[4] = { stops[1][0], stops[1][1], stops[1][2], 1.0f };
-        float ringColor2[4] = { stops[2][0], stops[2][1], stops[2][2], 1.0f };
-        float ringColor3[4] = { stops[3][0], stops[3][1], stops[3][2], 1.0f };
-        PushHighlight(positionX, positionY, width, height, cornerRadius, ringThickness, ringColor0, ringColor1, ringColor2, ringColor3, s_device.ringRotation);
-    }
-
     void PushOverlayQuad(float x, float y, float w, float h,
                          float r, float g, float b, float a)
     {
@@ -1295,8 +1295,12 @@ namespace Gfx {
 
     void PushOverlayRing(float x, float y, float w, float h, float cornerRadius, float thick)
     {
-        float stops[4][3];
-        RingColors(stops);
+        static const float stops[4][3] = {
+            { 0.537f, 0.584f, 0.945f },
+            { 0.384f, 0.588f, 0.949f },
+            { 0.863f, 0.722f, 0.875f },
+            { 1.0f, 1.0f, 1.0f },
+        };
         HQ *q;
         if (s_queues.overlayHighlightCount + 1 > kGfxOverlayHighlightMax)
             return;

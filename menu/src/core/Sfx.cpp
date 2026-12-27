@@ -3,7 +3,6 @@
 /* Pain... and suffering.           */
 
 #include "Sfx.hpp"
-#include "Assets.hpp"
 #include "Json.hpp"
 #include "Qext.hpp"
 #include "Packs.hpp"
@@ -19,13 +18,13 @@ namespace Sfx {
     namespace {
 
         /// @brief Maximum data-driven clips in the registry.
-        constexpr int kMaxClips = 24;
+        constexpr int kMaxClips = 192;
 
         /// @brief Maximum decoded SFX clips kept resident (LRU).
         constexpr int kSfxCacheMax = 4;
 
-        /// @brief Maximum length of a clip id string.
-        constexpr int kIdMax = 32;
+        /// @brief Maximum length of a clip id or asset name (S2 cue names reach 38 chars).
+        constexpr int kIdMax = 64;
 
         /// @brief Output sample rate in Hz.
         constexpr int kOutRate = 48000;
@@ -65,7 +64,7 @@ namespace Sfx {
         /// @brief Registry entry: metadata + lazily decoded PCM (LRU cached).
         struct RegClip {
             char id[kIdMax];
-            char asset[32];
+            char asset[kIdMax];
             char packDir[192];
             float db;
             Clip clip;
@@ -84,6 +83,32 @@ namespace Sfx {
 
         /// @brief Round-robin cursor into s_voices.
         unsigned s_voiceCursor = 0;
+
+        /// @brief Maximum clip starts waiting on a link delay at once.
+        constexpr int kPendingMax = 32;
+
+        /// @brief Largest sfx_links.json the menu reads.
+        constexpr unsigned kLinksSizeCap = 1024u * 1024u;
+
+        /// @brief A clip start waiting for its link delay to elapse.
+        struct Pending {
+            int slot;
+            float pitch;
+            unsigned framesLeft;
+            bool on;
+        };
+
+        /// @brief Delayed starts, advanced once per Tick().
+        Pending s_pending[kPendingMax];
+
+        /// @brief Parsed pack link table (sfx_links.json); null until loaded.
+        JxDoc *s_linkDoc = nullptr;
+
+        /// @brief Text backing s_linkDoc (the parsed tokens point into it).
+        unsigned char *s_linkText = nullptr;
+
+        /// @brief Pack directory whose link table loads on the first PlayLink().
+        char s_linkPackDir[192] = { 0 };
 
         /// @brief True once audio output is open.
         bool s_isReady = false;
@@ -262,6 +287,8 @@ namespace Sfx {
                 FreeDecoded(s_registry[i]);
             memset(s_registry, 0, sizeof(s_registry));
             s_registryCount = 0;
+            for (int i = 0; i < kPendingMax; i++)
+                s_pending[i].on = false;
         }
 
         static int DecodedCount()
@@ -303,7 +330,7 @@ namespace Sfx {
             if (!r.packDir[0] || !r.asset[0])
                 return false;
 
-            char wavPath[256];
+            char wavPath[320];
             snprintf(wavPath, sizeof(wavPath), "%s/assets/sfx/%s.wav", r.packDir, r.asset);
             wavPath[sizeof(wavPath) - 1] = 0;
 
@@ -377,13 +404,14 @@ namespace Sfx {
         /// @return True when separator/traversal free.
         bool IsAssetNameUsable(const char *assetName)
         {
-            if (!assetName || !assetName[0] || strlen(assetName) > 31)
+            if (!assetName || !assetName[0] || strlen(assetName) >= kIdMax)
                 return false;
             for (const char *cursor = assetName; *cursor; cursor++) {
                 char current = *cursor;
                 bool lower = current >= 'a' && current <= 'z';
+                bool upper = current >= 'A' && current <= 'Z';
                 bool digit = current >= '0' && current <= '9';
-                if (!lower && !digit && current != '_')
+                if (!lower && !upper && !digit && current != '_')
                     return false;
             }
             return true;
@@ -496,6 +524,91 @@ namespace Sfx {
             s_playCount++;
         }
 
+        /// @brief Start a clip now, or once delayFrames Tick() calls have passed.
+        /// @param slot Registry slot from IdOf().
+        /// @param pitch Playback rate multiplier.
+        /// @param delayFrames Delay in frames at the menu tick rate (0 = now).
+        void QueueVoice(int slot, float pitch, int delayFrames)
+        {
+            if (slot < 0)
+                return;
+            if (delayFrames <= 0) {
+                StartVoice(slot, pitch);
+                return;
+            }
+            for (int i = 0; i < kPendingMax; i++) {
+                if (!s_pending[i].on) {
+                    s_pending[i].slot = slot;
+                    s_pending[i].pitch = pitch;
+                    s_pending[i].framesLeft = (unsigned)delayFrames;
+                    s_pending[i].on = true;
+                    return;
+                }
+            }
+            logging::LogLine("[sfx] delayed queue full, dropped '%s'", s_registry[slot].id);
+        }
+
+        /// @brief Count delayed starts down by one frame and start those that are due.
+        /// A delay of N starts on the Nth Tick() after it was queued.
+        void AdvancePending()
+        {
+            for (int i = 0; i < kPendingMax; i++) {
+                Pending &p = s_pending[i];
+                if (!p.on)
+                    continue;
+                if (p.framesLeft > 1) {
+                    p.framesLeft--;
+                    continue;
+                }
+                p.on = false;
+                StartVoice(p.slot, p.pitch);
+            }
+        }
+
+        /// @brief Release the pack link table.
+        void FreeLinks()
+        {
+            if (s_linkDoc) {
+                free(s_linkDoc->toks);
+                free(s_linkDoc);
+                s_linkDoc = nullptr;
+            }
+            free(s_linkText);
+            s_linkText = nullptr;
+        }
+
+        /// @brief Load <pack>/assets/sfx_links.json. Optional: PlayLink is silent without it.
+        /// @param packDir Theme pack directory (may be null).
+        void LoadLinks(const char *packDir)
+        {
+            FreeLinks();
+            if (!packDir || !packDir[0])
+                return;
+
+            char linksPath[256];
+            snprintf(linksPath, sizeof(linksPath), "%s/assets/sfx_links.json", packDir);
+            linksPath[sizeof(linksPath) - 1] = 0;
+
+            unsigned textSize = 0;
+            unsigned char *text = Packs::ReadFile(linksPath, kLinksSizeCap, &textSize);
+            if (!text) {
+                logging::LogLine("[sfx] no sfx_links.json, link playback disabled");
+                return;
+            }
+
+            JxDoc *doc = (JxDoc *)calloc(1, sizeof(JxDoc));
+            if (!doc || !Jx::Parse(*doc, (const char *)text, textSize)) {
+                logging::LogLine("[sfx] sfx_links.json did not parse");
+                free(doc);
+                free(text);
+                return;
+            }
+            s_linkDoc = doc;
+            s_linkText = text;
+            if (Jx::ObjGet(*doc, 0, "elements") < 0)
+                logging::LogLine("[sfx] sfx_links.json has no \"elements\"");
+        }
+
     } // namespace
 
     /// @brief Initialize SDL audio output and load the pack clip registry.
@@ -562,6 +675,7 @@ namespace Sfx {
             SDL_QuitSubSystem(SDL_INIT_AUDIO);
         }
         ClearReg();
+        FreeLinks();
         pthread_mutex_lock(&s_videoMutex);
         s_videoMode = false;
         s_videoPaused = false;
@@ -574,11 +688,48 @@ namespace Sfx {
     }
 
     /// @brief Play a clip by its data-driven id.
-    /// @param name Clip id from sfx.json (for example "home_jingle").
+    /// @param name Clip id from sfx.json (for example "Cmn_Btn_Decide").
     /// @param pitch Playback rate multiplier, clamped 0.25-4.0.
     void PlayByName(const char *name, float pitch)
     {
         StartVoice(IdOf(name), pitch);
+    }
+
+    /// @brief Play the sound the S2 link table ties to a UI element's event.
+    /// @param element UI element name (for example "LHomeBtnAppletCtrl").
+    /// @param event Event name (for example "select_Cursor_Valid_Trig_Trig").
+    /// @param pitch Playback rate multiplier, clamped 0.25-4.0.
+    /// @return True when a link matched a registered clip (may start after its delay).
+    bool PlayLink(const char *element, const char *event, float pitch)
+    {
+        if (!element || !element[0] || !event || !event[0])
+            return false;
+
+        if (!s_linkDoc && s_linkPackDir[0]) {
+            LoadLinks(s_linkPackDir);
+            s_linkPackDir[0] = 0; /* one attempt per pack */
+        }
+
+        if (!s_linkDoc)
+            return false;
+
+        const JxDoc &d = *s_linkDoc;
+        int link = Jx::ObjGet(d, Jx::ObjGet(d, Jx::ObjGet(d, 0, "elements"), element), event);
+        if (link < 0)
+            return false;
+
+        /* "clip", or {"clip", "delay"} when the start is delayed. */
+        const bool delayed = Jx::TokType(d, link) == 1;
+        char clip[kIdMax] = { 0 };
+        if (Jx::Str(d, delayed ? Jx::ObjGet(d, link, "clip") : link, clip, sizeof(clip)) < 0)
+            return false;
+
+        int slot = IdOf(clip);
+        if (slot < 0)
+            return false;
+
+        QueueVoice(slot, pitch, delayed ? (int)Jx::Num(d, Jx::ObjGet(d, link, "delay"), 0) : 0);
+        return true;
     }
 
     /// @brief Resolve a clip name to its registry slot.
@@ -652,7 +803,7 @@ namespace Sfx {
             }
 
             char id[kIdMax] = { 0 };
-            char asset[32] = { 0 };
+            char asset[kIdMax] = { 0 };
             JName(doc, on, "id", id, sizeof(id));
             JName(doc, on, "asset", asset, sizeof(asset));
 
@@ -688,9 +839,94 @@ namespace Sfx {
             return false;
         }
 
+        /* The link table costs several hundred KB: load it on first use only. */
+        FreeLinks();
+        snprintf(s_linkPackDir, sizeof(s_linkPackDir), "%s", packDir ? packDir : "");
         bool jsonOk = LoadJsonPack((const char *)jsonData, jsonSize, packDir);
         free(jsonData);
         return jsonOk;
+    }
+
+    /// @brief Mix one tick of the clips that are playing.
+    static void MixVoices(short *dst)
+    {
+        for (unsigned f = 0; f < (unsigned)kFramesPerTick; f++) {
+            int l = 0;
+            int r = 0;
+
+            for (unsigned vi = 0; vi < kVoices; vi++) {
+                Voice &v = s_voices[vi];
+
+                if (!v.on) {
+                    continue;
+                }
+
+                unsigned idx = v.pos >> 16;
+
+                if (idx >= v.frames) {
+                    v.on = false;
+                    continue;
+                }
+
+                unsigned fr8 = (v.pos >> 8) & 255u;
+                unsigned nx = idx + 1u < v.frames ? idx + 1u : idx;
+                int s0l;
+                int s0r;
+                int s1l;
+                int s1r;
+
+                if (v.ch == 1) {
+                    s0l = v.pcm[idx];
+                    s0r = s0l;
+                    s1l = v.pcm[nx];
+                    s1r = s1l;
+                } else {
+                    s0l = v.pcm[idx * 2u];
+                    s0r = v.pcm[idx * 2u + 1u];
+                    s1l = v.pcm[nx * 2u];
+                    s1r = v.pcm[nx * 2u + 1u];
+                }
+
+                l += (int)((float)(s0l + (((s1l - s0l) * (int)fr8) >> 8)) * v.vol);
+                r += (int)((float)(s0r + (((s1r - s0r) * (int)fr8) >> 8)) * v.vol);
+                v.pos += v.step;
+            }
+
+            if (l > 32767) {
+                l = 32767;
+            } else if (l < -32768) {
+                l = -32768;
+            }
+
+            if (r > 32767) {
+                r = 32767;
+            } else if (r < -32768) {
+                r = -32768;
+            }
+
+            dst[f * 2u] = (short)l;
+            dst[f * 2u + 1u] = (short)r;
+        }
+    }
+
+    void Finish()
+    {
+        constexpr int kMaxTicks = 180;
+
+        if (!s_isReady || !s_audioStream || s_videoMode) {
+            return;
+        }
+        for (int i = 0; i < kMaxTicks; i++) {
+            bool playing = false;
+            for (const Voice &voice : s_voices) {
+                playing = playing || voice.on;
+            }
+            if (!playing) {
+                return;
+            }
+            MixVoices(s_mixBuffer);
+            SDL_PutAudioStreamData(s_audioStream, s_mixBuffer, kFramesPerTick * kOutCh * (int)sizeof(short));
+        }
     }
 
     /// @brief Mix one tick and queue it on the SDL audio stream. Call every frame.
@@ -715,6 +951,8 @@ namespace Sfx {
                 return;
             }
         }
+
+        AdvancePending();
 
         short *dst = s_mixBuffer;
 
@@ -743,63 +981,7 @@ namespace Sfx {
 
             s_videoPlayed += kFramesPerTick;
         } else {
-            for (unsigned f = 0; f < (unsigned)kFramesPerTick; f++) {
-                int l = 0;
-                int r = 0;
-
-                for (unsigned vi = 0; vi < kVoices; vi++) {
-                    Voice &v = s_voices[vi];
-
-                    if (!v.on) {
-                        continue;
-                    }
-
-                    unsigned idx = v.pos >> 16;
-
-                    if (idx >= v.frames) {
-                        v.on = false;
-                        continue;
-                    }
-
-                    unsigned fr8 = (v.pos >> 8) & 255u;
-                    unsigned nx = idx + 1u < v.frames ? idx + 1u : idx;
-                    int s0l;
-                    int s0r;
-                    int s1l;
-                    int s1r;
-
-                    if (v.ch == 1) {
-                        s0l = v.pcm[idx];
-                        s0r = s0l;
-                        s1l = v.pcm[nx];
-                        s1r = s1l;
-                    } else {
-                        s0l = v.pcm[idx * 2u];
-                        s0r = v.pcm[idx * 2u + 1u];
-                        s1l = v.pcm[nx * 2u];
-                        s1r = v.pcm[nx * 2u + 1u];
-                    }
-
-                    l += (int)((float)(s0l + (((s1l - s0l) * (int)fr8) >> 8)) * v.vol);
-                    r += (int)((float)(s0r + (((s1r - s0r) * (int)fr8) >> 8)) * v.vol);
-                    v.pos += v.step;
-                }
-
-                if (l > 32767) {
-                    l = 32767;
-                } else if (l < -32768) {
-                    l = -32768;
-                }
-
-                if (r > 32767) {
-                    r = 32767;
-                } else if (r < -32768) {
-                    r = -32768;
-                }
-
-                dst[f * 2u] = (short)l;
-                dst[f * 2u + 1u] = (short)r;
-            }
+            MixVoices(dst);
         }
 
         const int tickBytes = kFramesPerTick * kOutCh * (int)sizeof(short);

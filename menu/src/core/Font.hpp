@@ -31,9 +31,6 @@ namespace Font {
     /// @brief Shut down font rendering.
     void Shutdown();
 
-    /// @brief Reload system fonts (theme/content change).
-    void Refresh();
-
     /// @brief Whether font rendering is usable.
     /// @return True when initialized.
     bool Ok();

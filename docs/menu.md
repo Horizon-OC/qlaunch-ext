@@ -32,7 +32,7 @@ C++, but bindings for Lua and JavaScript are planned in future
 TODO
 
 ## Heap management
-For full operation, your menu must fit within 62MB heap.
+The heap starts at 60MB and grows on demand (up to 440MB). System applets share that memory: before one opens the loader gives back what is unused, so keep what stays allocated within 60MB.
 To allocate memory you must use the qext_* functions, as they are the only ones capable of properly managing and relocating themselves on heap layout differences
 
 ## Standard compliance

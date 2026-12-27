@@ -1,7 +1,7 @@
-TOP := $(CURDIR)
+# Relative, so that the names in the .d files match on Windows too (/c/x is C:/x to the compiler).
+TOP := .
 DLINK := $(TOP)/../../../extern/libnx-dlink
 MENUCORE := $(TOP)/../../src/core
-WIDGETS := $(TOP)/../../src/widgets
 
 DEVKITPRO ?= /opt/devkitpro
 DKA64 := $(DEVKITPRO)/devkitA64
@@ -10,7 +10,7 @@ CXX := $(DKA64)/bin/aarch64-none-elf-g++
 PY := python3
 
 ARCH := -march=armv8-a -mtune=cortex-a57 -mtp=soft -fPIC
-BASEFLAGS := -g -O2 -ffunction-sections -fdata-sections $(ARCH) -D__SWITCH__ -I$(DEVKITPRO)/libnx/include -I$(MENUCORE) -I$(WIDGETS) -I$(TOP)/src
+BASEFLAGS := -g -O2 -ffunction-sections -fdata-sections $(ARCH) -D__SWITCH__ -I$(DEVKITPRO)/libnx/include -I$(MENUCORE) -I$(TOP)/src
 CFLAGS := $(BASEFLAGS) -fvisibility=hidden
 CXXFLAGS := $(BASEFLAGS) -std=c++17 -fno-exceptions -fno-rtti -fno-threadsafe-statics -fvisibility=hidden -MMD -MP
 ASFLAGS := -g $(ARCH)
@@ -22,6 +22,8 @@ OBJS += $(TOP)/build/core/Json.o
 OBJS += $(TOP)/build/stub/stub.o $(TOP)/build/stub/crt0.o
 
 all: $(TOP)/layout.dnro $(TOP)/layout.undef
+
+-include $(OBJS:.o=.d)
 
 $(TOP)/layout.undef: $(TOP)/layout.elf
 	$(DKA64)/bin/aarch64-none-elf-nm -u -D $< | awk '{print $$NF}' | sort -u > $@

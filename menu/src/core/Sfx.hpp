@@ -6,12 +6,14 @@
 
 /// @brief Sound effect registry and mixer.
 ///
-/// Clips are data driven: `menu/src/assets/sfx.json` (embedded) declares
-/// `{id, asset, db, jitter}` rows, and `<pack>/assets/sfx.json` may
-/// override them. `asset` names resolve to embedded WAV blobs, or to
-/// `<pack>/assets/sfx/<asset>.wav` when the pack registry is active;
-/// `db` sets per-clip gain; `jitter` enables the hover pitch shimmer.
-/// Callers play clips by string id so menu jingles stay out of code.
+/// Clips are data driven: `<pack>/assets/sfx.json` declares
+/// `{id, asset, db, jitter}` rows. `asset` names resolve to
+/// `<pack>/assets/sfx/<asset>.wav`; `db` sets per-clip gain; `jitter`
+/// varies the pitch a little on each play. Callers play clips by string id.
+///
+/// UI sounds tied to S2 layout events come from `<pack>/assets/sfx_links.json`:
+/// `elements.<element>.<event>` is a clip id, or `{clip, delay}` with the delay in
+/// frames at the menu tick rate (one Tick() per frame). Use PlayLink() for those.
 namespace Sfx {
 
     /// @brief Initialize SDL audio output and load the pack clip registry.
@@ -26,10 +28,20 @@ namespace Sfx {
     /// @brief Mix one tick and queue it on the SDL audio stream. Call every frame.
     void Tick();
 
+    /// @brief Queue the rest of what is playing at once, because Tick() will not be called for a while.
+    void Finish();
+
     /// @brief Play a clip by its data-driven id.
-    /// @param name Clip id from sfx.json (for example "home_jingle").
+    /// @param name Clip id from sfx.json (for example "Cmn_Btn_Decide").
     /// @param pitch Playback rate multiplier, clamped 0.25-4.0.
     void PlayByName(const char *name, float pitch = 1.0f);
+
+    /// @brief Play the sound the S2 link table ties to a UI element's event.
+    /// @param element UI element name (for example "LHomeBtnAppletCtrl").
+    /// @param event Event name (for example "select_Cursor_Valid_Trig_Trig").
+    /// @param pitch Playback rate multiplier, clamped 0.25-4.0.
+    /// @return True when a link matched a registered clip (it may start after its delay).
+    bool PlayLink(const char *element, const char *event, float pitch = 1.0f);
 
     /// @brief Resolve a clip name to its registry slot.
     /// @param name Clip id from sfx.json.

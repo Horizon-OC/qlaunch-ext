@@ -12,9 +12,4 @@ namespace PadIcon {
     /// @return Glyph codepoint.
     unsigned Glyph();
 
-    /// @brief Give the tint for the current controller type.
-    /// @param r Red output.
-    /// @param g Green output.
-    /// @param b Blue output.
-    void Color(float *r, float *g, float *b);
 } // namespace PadIcon

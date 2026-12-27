@@ -405,21 +405,20 @@ namespace vtitles {
 
     /// @brief Give the donor backing a virtual title, if any.
     /// @param tid Virtual title id.
-    /// @return Donor title id, or 0 for plain virtual titles.
-    u64 DonorOf(u64 tid) {
+    /// @param donor Donor title id; 0 to choose one.
+    /// @return False for plain virtual titles.
+    bool DonorOf(u64 tid, u64 &donor) {
+        donor = 0;
         int slot = -1;
         int index = -1;
-        if (!DecodeTid(tid, slot, index))
-            return 0;
+        if (!DecodeTid(tid, slot, index) || !s_providers[slot].donor)
+            return false;
 
-        if (!s_providers[slot].donor)
-            return 0;
-
-        u64 donor = s_providers[slot].donor(index);
+        donor = s_providers[slot].donor(index);
         /* Donors are real titles; never accept virtual tids back. */
-        if (donor == 0 || (donor & kVirtualBit) != 0)
-            return 0;
-        return donor;
+        if ((donor & kVirtualBit) != 0)
+            donor = 0;
+        return true;
     }
 
     /// @brief Give the NRO booted under a virtual title's donor.

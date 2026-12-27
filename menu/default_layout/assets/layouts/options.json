@@ -1,0 +1,126 @@
+{
+ "format": "qlaunch-layout",
+ "version": 1,
+ "name": "Options",
+ "canvas": {"w": 1920, "h": 1080},
+ "image": "options.png",
+ "sprites": "options.sprites.json",
+
+ "palette": {
+  "Bg":                {"light": "#ebebeb", "dark": "#1c1c1c"},
+  "BgPlate":           {"light": "#f4f4f4", "dark": "#2e2e2e"},
+  "BgDialogPlate":     {"light": "#fafafa", "dark": "#3e3e3e"},
+  "BgSelect":          {"light": "#f8f8f8", "dark": "#3c3c3c"},
+  "BgInvalid":         {"light": "#e0e0e0", "dark": "#262626"},
+  "FgMain":            {"light": "#101010", "dark": "#e0e0e0"},
+  "FgSub":             {"light": "#6a6a70", "dark": "#b0b0b0"},
+  "FgAccent":          {"light": "#0266d8", "dark": "#20ccff"},
+  "FgLine":            {"light": "#a2a2a2", "dark": "#6c6c6c"},
+  "FgInvalid":         {"light": "#c0c0c0", "dark": "#606060"},
+  "ShadowBlack":       {"light": "#00000d", "dark": "#00000d"},
+  "IndicatorOn":       {"light": "#00d000", "dark": "#89ff00"},
+  "IndicatorOnGlow":   {"light": "#a2fb6a", "dark": "#408e00"},
+  "IndicatorOff":      {"light": "#c0c0c0", "dark": "#686868"}
+ },
+ "alphas": {
+  "AlphaLevelOut01": {"light": 0.6, "dark": 0.8}
+ },
+
+ "cursor": {
+  "turnFrames": 400,
+  "stops": [
+   "#b190e7", "#d2a3d9", "#e2abd5", "#e4add7", "#d8a8e2", "#ddabe0", "#f3b6d8", "#f8b7d5", "#efb3d7",
+   "#dba9dc", "#b999e4", "#6d7cf1", "#0b6df4", "#0a6cf3", "#0a6bef", "#0a69eb", "#0a69eb", "#2d73ec",
+   "#629af7", "#7eb6ff", "#93cbfe", "#9fd9ff", "#a0daff", "#a2deff", "#abe4ff", "#a0daff", "#8fc6ff",
+   "#7ca5ff", "#6a83fa", "#6668f9", "#7369fe", "#7969ff", "#786aff", "#726afe", "#656bfd", "#807af4"
+  ]
+ },
+ "sounds": {"invalid": "Cmn_Btn_Decide_Invalid", "touch": "Cmn_Btn_Touch", "limit": "Cmn_Btn_Cursor_Limit",
+            "cancel": "Cmn_Shortcut_Cancel"},
+ "animations": {
+  "fades": [
+   {"name": "mask",    "in": [[0, 0, 0.095729], [10, 1, 0]], "out": [[0, 1, -0.217578], [10, 0, 0]]},
+   {"name": "window",  "in": [[0, 0, 0.30142], [10, 1, 0]],  "out": [[0, 1, -0.181628], [10, 0, 0]]},
+   {"name": "content", "in": [[0, 0, 0], [10, 1, 0]],        "out": [[0, 1, -0.267359], [6, 0.05, -0.0375], [10, 0, 0]]},
+   {"name": "footerLine", "in": [[0, 0, 0.184642], [10, 1, 0]], "out": [[0, 1, -0.225318], [10, 0, 0]]},
+   {"name": "footer",  "in": [[0, 1, 0]],                    "out": [[0, 1, 0], [1, 0, 0]]}
+  ],
+  "page":   {"in": [[0, 0, 1], [1, 1, 0]], "out": [[0, 1, -1], [1, 0, 0]]},
+  "state":  {"in": [[0, 0, 0.333333], [3, 1, 0]], "out": [[0, 1, -0.333333], [3, 0, 0]]},
+  "fader":  {"in": [[0, 0, 0], [4, 0.24, 0.125], [8, 1, 0]], "out": [[0, 1, 0], [8, 1, 0], [12, 0.24, -0.125], [16, 0, 0]]},
+  "cursor": {"in": [[0, 0, 0], [1, 1, 0]], "out": [[0, 1, 0], [3, 0, -0.442033]]},
+  "base":   {"in": [[0, 0, 0], [1, 1, 0]], "out": [[0, 1, 0], [3, 0, -0.333333]]},
+  "accent": {"in": [[0, 0, 0], [1, 1, 0]], "out": [[0, 1, 0], [1, 0, 0]]},
+  "touch":  {"in": [[0, 0, 0], [1, 0.24, 0]], "out": [[0, 0.24, 0], [6, 0, 0]]},
+  "decide": [[0, 0, 0], [1, 0.14, 0], [3, 0.14, 0], [8, 0, 0]],
+  "limitX": [[0, 0, 10], [1, 10, 10], [1, 10, -6.5], [3, -3, 0], [7, 2, 0], [10, -1, 0], [12, 0, 0]],
+  "limitY": [[0, 0, 8], [1, 8, 8], [1, 8, -5.5], [3, -3, 0], [7, 2, 0], [10, -1, 0], [12, 0, 0]]
+ },
+
+ "elements": [
+  {"name": "L_BgMask", "type": "mask", "fades": ["mask"], "color": "ShadowBlack", "alpha": "AlphaLevelOut01"},
+  {"name": "L_Bg", "type": "plate", "fades": ["window"], "x": 136, "y": 0, "w": 1648, "h": 1080, "color": "BgPlate"},
+  {"name": "L_Header", "type": "titleHeader", "fades": ["window", "content"], "x": 216, "y": 36, "iconSize": 104,
+   "color": "FgMain", "subColor": "FgSub", "errorColor": "FgInvalid", "errorBgColor": "BgInvalid",
+   "textX": 128, "textWidth": 1344, "titleY": 33, "titleSize": 34, "infoY": 77, "infoSize": 25, "infoGap": 16,
+   "versionPrefix": "Ver. ", "separator": "|"},
+  {"name": "L_HeaderLine", "type": "line", "fades": ["window", "content"], "x": 184, "y": 159, "w": 1552, "color": "FgLine"},
+  {"name": "L_Delimiter", "type": "navDelimiter", "fades": ["window", "content"], "x": 726, "y": 160, "w": 2, "h": 808, "color": "FgLine"},
+  {"name": "S_Nav", "type": "nav", "fades": ["window", "content"], "x": 216, "y": 192, "w": 464, "h": 112, "pitch": 112, "textX": 64, "textSize": 30,
+   "color": "FgMain", "currentColor": "FgAccent", "focusColor": "BgSelect", "accent": {"x": 26, "w": 6, "h": 86},
+   "repeatDelay": 12, "repeatPeriod": 4,
+   "sounds": {"cursor": "Cmn_NavBtn_Cursor", "cursorRepeat": "Cmn_NavBtn_Cursor_Repeat", "decide": "Cmn_Btn_Decide"},
+   "items": [
+    {"name": "Customize", "text": "Customize", "page": [
+     {"type": "button", "name": "Rename", "text": "Rename", "action": "rename",
+      "prompt": "Software name", "maxLength": 60},
+     {"type": "aside", "text": "Change the name shown on the HOME Menu."}
+    ]},
+    {"name": "OptCntOther", "text": "Software Information", "page": [
+     {"type": "card", "name": "P_Base", "title": "Software Type",
+      "switch": "Nintendo Switch Software", "switch2": "Nintendo Switch 2 Software"},
+     {"type": "button", "name": "L_BtnShop", "text": "Nintendo eShop", "action": "none"},
+     {"type": "button", "name": "L_BtnReference", "text": "Support Information", "action": "support", "when": "installed"},
+     {"type": "button", "name": "L_BtnInformation", "text": "Important Information", "action": "important", "when": "installed"},
+     {"type": "button", "name": "L_BtnProperty", "text": "Intellectual Property Notices", "action": "ipnotices", "when": "installed"},
+     {"type": "text", "name": "T_Nothing", "when": "missing",
+      "text": "To see the Support Information, Important Information, and Intellectual Property Notices for this software, insert the game card or download this software."}
+    ]},
+    {"name": "OptCntUpdate", "text": "Software Update", "page": [
+     {"type": "text", "name": "T_BodyUpdate_Downloading", "when": "downloading", "text": "Downloading..."},
+     {"type": "text", "when": "downloading", "gap": 25, "text": "To check the download status, go to the HOME Menu."},
+     {"type": "aside", "when": "downloading", "gap": 0,
+      "text": "The download will pause if the software you're playing uses communication features, or if other software starts downloading."},
+     {"type": "text", "name": "T_BodyUpdate_ApplyingDelta", "when": "applying", "text": "Updating software..."},
+     {"type": "text", "when": "applying", "gap": 25, "text": "To check the update status, go to the HOME Menu."},
+     {"type": "aside", "when": "applying", "gap": 0,
+      "text": "The update will pause during play, or if you start updating other software."},
+     {"type": "button", "name": "L_BtnInternetRe", "text": "Redownload Software", "action": "update", "when": "redownload"},
+     {"type": "button", "name": "L_BtnInternet", "text": "Via the Internet", "action": "update", "when": "update"},
+     {"type": "aside", "name": "T_AsideInternet", "when": "update",
+      "text": "If downloadable content or an upgrade pack isn't usable after updating, go to the HOME Menu, select \ue13d (Virtual Game Cards), and make sure the software's virtual game card is loaded."},
+     {"type": "button", "name": "L_BtnNear", "text": "Match Version with Local Users", "action": "none", "when": "update"},
+     {"type": "aside", "name": "T_AsideNear", "when": "update",
+      "text": "You can share data with local users to unify your software version."}
+    ]},
+    {"name": "OptCntDelete", "text": "Manage Software", "page": [
+     {"type": "button", "name": "L_BtnSaveMove", "text": "Transfer Your Save Data", "action": "none"},
+     {"type": "aside", "name": "T_AsideSaveMove", "text": "Transfer save data to a nearby system."},
+     {"type": "button", "name": "L_BtnDelete", "text": "Delete Software", "action": "delete", "when": "data"},
+     {"type": "button", "name": "L_BtnDelete", "text": "Delete the Icon from the HOME Menu", "action": "delete", "when": "noData"},
+     {"type": "aside", "name": "T_AsideDelete",
+      "text": "Save data will remain, but you'll need to redownload the software to keep playing."}
+    ]}
+   ]},
+  {"name": "S_Scroll", "type": "content", "fades": ["window", "content"], "x": 784, "y": 160, "w": 880, "h": 808,
+   "color": "FgMain", "subColor": "FgSub", "lineColor": "FgLine", "focusColor": "BgSelect", "cardColor": "BgDialogPlate",
+   "buttonHeight": 112, "textX": 32, "buttonSize": 32, "textSize": 28, "asideSize": 25,
+   "spacing": {"top": 64, "aside": 12, "afterAside": 48, "card": 64, "text": 32},
+   "sounds": {"cursor": "Cmn_Btn_Cursor", "cursorRepeat": "Cmn_Btn_Cursor_Repeat", "decide": "Cmn_Btn_Decide"}},
+  {"name": "L_FooterLine", "type": "line", "fades": ["footerLine"], "x": 184, "y": 968, "w": 1552, "color": "FgLine"},
+  {"name": "L_CtrlIndicator", "type": "playerLights", "fades": ["footer"], "x": 193, "y": 1020, "onColor": "IndicatorOn", "glowColor": "IndicatorOnGlow", "offColor": "IndicatorOff"},
+  {"name": "L_FooterCtrl", "type": "controller", "fades": ["footer"], "x": 244, "y": 1020, "color": "FgMain"},
+  {"name": "L_Footer", "type": "hints", "fades": ["footer"], "x": 1687, "y": 1020, "color": "FgMain", "text": {"ok": "OK", "back": "Back"}},
+  {"name": "OptFader", "type": "fader", "color": "Bg"}
+ ]
+}

@@ -12,36 +12,13 @@ namespace PadIcon {
         /// @brief All mutable pad icon state, single global.
         struct PadIconState {
             unsigned glyphCodepoint;
-            float tintRed;
-            float tintGreen;
-            float tintBlue;
             unsigned tickCount;
             bool isReady;
         };
 
-        static PadIconState s_state = { 0xE122, 0.55f, 0.55f, 0.60f, 0, false };
+        static PadIconState s_state = { 0xE122, 0, false };
 
     } // namespace
-
-    /// @brief Decode a packed controller color into floats.
-    /// @param red Red output.
-    /// @param green Green output.
-    /// @param blue Blue output.
-    /// @param packedColor Packed 0xRRGGBBAA color.
-    static void DecodePackedColor(float *red, float *green, float *blue, u32 packedColor)
-    {
-        if (packedColor == 0) {
-            return;
-        }
-
-        float decodedRed = (float)((packedColor >> 24) & 0xFF) / 255.0f;
-        float decodedGreen = (float)((packedColor >> 16) & 0xFF) / 255.0f;
-        float decodedBlue = (float)((packedColor >> 8) & 0xFF) / 255.0f;
-
-        *red = decodedRed;
-        *green = decodedGreen;
-        *blue = decodedBlue;
-    }
 
     /// @brief Poll the controller style set and cache glyph + color.
     static void Refresh()
@@ -84,39 +61,7 @@ namespace PadIcon {
             glyphCodepoint = 0xE122;
         }
 
-        float tintRed = 0.55f;
-        float tintGreen = 0.55f;
-        float tintBlue = 0.60f;
-        HidNpadControllerColor leftColor{};
-        HidNpadControllerColor rightColor{};
-        HidNpadControllerColor singleColor{};
-        bool hasSplitColors = false;
-        bool hasSingleColor = false;
-
-        if (R_SUCCEEDED(hidGetNpadControllerColorSplit(HidNpadIdType_No1, &leftColor, &rightColor))) {
-            if (leftColor.main != 0 || rightColor.main != 0) {
-                hasSplitColors = true;
-            }
-        }
-
-        if (R_SUCCEEDED(hidGetNpadControllerColorSingle(HidNpadIdType_No1, &singleColor))) {
-            if (singleColor.main != 0) {
-                hasSingleColor = true;
-            }
-        }
-
-        if (hasSplitColors) {
-            /* TODO: Do dual joycon properly */
-            u32 packedColor = leftColor.main ? leftColor.main : rightColor.main;
-            DecodePackedColor(&tintRed, &tintGreen, &tintBlue, packedColor);
-        } else if (hasSingleColor) {
-            DecodePackedColor(&tintRed, &tintGreen, &tintBlue, singleColor.main);
-        }
-
         s_state.glyphCodepoint = glyphCodepoint;
-        s_state.tintRed = tintRed;
-        s_state.tintGreen = tintGreen;
-        s_state.tintBlue = tintBlue;
         s_state.isReady = true;
     }
 
@@ -140,29 +85,6 @@ namespace PadIcon {
         }
 
         return s_state.glyphCodepoint;
-    }
-
-    /// @brief Give the tint for the current controller type.
-    /// @param red Red output.
-    /// @param green Green output.
-    /// @param blue Blue output.
-    void Color(float *red, float *green, float *blue)
-    {
-        if (!s_state.isReady) {
-            Refresh();
-        }
-
-        if (red) {
-            *red = s_state.tintRed;
-        }
-
-        if (green) {
-            *green = s_state.tintGreen;
-        }
-
-        if (blue) {
-            *blue = s_state.tintBlue;
-        }
     }
 
 } // namespace PadIcon

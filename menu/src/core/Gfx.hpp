@@ -207,15 +207,6 @@ namespace Gfx {
                       float red, float green, float blue, float border, int textureSlot,
                       float u0 = 0.0f, float v0 = 0.0f, float u1 = 1.0f, float v1 = 1.0f, float edgeBlend = 1.0f, float alpha = 1.0f);
 
-    /// @brief Queue a selection ring around a rect.
-    /// @param positionX X position.
-    /// @param positionY Y position.
-    /// @param width Width.
-    /// @param height Height.
-    /// @param cornerRadius Corner radius.
-    /// @param thick Ring thickness.
-    void PushSelectRing(float positionX, float positionY, float width, float height, float rad, float thick);
-
     /// @brief Queue a solid-color quad in the overlay layer (modal dim).
     /// @param positionX X position.
     /// @param positionY Y position.

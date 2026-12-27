@@ -27,21 +27,6 @@ namespace Touch {
         int count;
     };
 
-    /// @brief Maximum registered touch cells (one grid scan each).
-    constexpr int kTouchMaxElements = 128;
-
-    /// @brief One tappable cell registered by submenu Draw code.
-    /// Cells are only meaningful for the tab that drew them;
-    /// registration is rebuilt every Draw, consumed next frame.
-    struct TouchElement {
-        int tab;
-        int index;
-        float x;
-        float y;
-        float w;
-        float h;
-    };
-
     /// @brief Open the touchscreen channel (safe to call once at boot).
     /// @return True when polling may be used.
     bool Init();
@@ -65,28 +50,4 @@ namespace Touch {
     /// Drops queued taps and releases tracked fingers so a touch that
     /// opened a modal can never act inside it.
     void Disarm();
-
-    /// @brief Mark which tab is currently drawing (tags new cells).
-    /// Called by the submenu manager around each tab's Draw.
-    /// @param tabIndex Tabs registry index, or -1 when unknown.
-    void BeginTab(int tabIndex);
-
-    /// @brief Register one tappable cell for the drawing tab.
-    /// @param index Cell id meaningful to that tab.
-    /// @param x Left edge in design space.
-    /// @param y Top edge in design space.
-    /// @param w Cell width.
-    /// @param h Cell height.
-    /// @return True when the cell was recorded.
-    bool RegisterCell(int index, float x, float y, float w, float h);
-
-    /// @brief Hit-test a point against one tab's registered cells.
-    /// Later registrations win ties (topmost drawn last).
-    /// @param tab Tabs registry index to test.
-    /// @param x Tap X in design space.
-    /// @param y Tap Y in design space.
-    /// @param indexOut Cell index on hit.
-    /// @return True when a cell of that tab was hit.
-    bool HitTest(int tab, float x, float y, int *indexOut);
-
 } /* namespace Touch */

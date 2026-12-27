@@ -36,8 +36,13 @@ namespace nro {
     /// @brief Delete the redirect
     void Disarm();
 
+    /// @brief Whether there is a title to boot an NRO under.
+    /// @param donor As for Launch.
+    bool CanLaunch(u64 donor);
+
     /// @brief Boot an NRO under a donor title. Terminates any running app first
-    /// @param donor Donor (real) title id backing the launch.
+    /// @param donor Donor (real) title id backing the launch. When it is 0 or not on the system, an inserted
+    /// game card is used, then installed software, then on emuMMC the system title "flog".
     /// @param nro_path NRO path (sdmc:/...). Must be non-empty.
     /// @param argv_or_null argv for the NRO (NULL/empty = nro_path).
     /// @return 0 when the donor start was issued.

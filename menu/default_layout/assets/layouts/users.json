@@ -1,0 +1,62 @@
+{
+ "format": "qlaunch-layout",
+ "version": 1,
+ "name": "Users",
+ "canvas": {"w": 1920, "h": 1080},
+ "image": "users.png",
+ "sprites": "users.sprites.json",
+
+ "palette": {
+  "BgDialog":          {"light": "#efefef", "dark": "#2e2e2e"},
+  "BgFill":            {"light": "#fefefe", "dark": "#444444"},
+  "BgSelect":          {"light": "#f8f8f8", "dark": "#3c3c3c"},
+  "FgMain":            {"light": "#101010", "dark": "#e0e0e0"},
+  "FgSub":             {"light": "#6a6a70", "dark": "#b0b0b0"},
+  "FgLine":            {"light": "#a2a2a2", "dark": "#6c6c6c"},
+  "ShadowBlack":       {"light": "#00000d", "dark": "#00000d"},
+  "IndicatorOn":       {"light": "#00d000", "dark": "#89ff00"},
+  "IndicatorOnGlow":   {"light": "#a2fb6a", "dark": "#408e00"},
+  "IndicatorOff":      {"light": "#c0c0c0", "dark": "#686868"}
+ },
+ "alphas": {
+  "AlphaLevelOut01": {"light": 0.6, "dark": 0.8}
+ },
+
+ "cursor": {
+  "turnFrames": 400,
+  "stops": [
+   "#b190e7", "#d2a3d9", "#e2abd5", "#e4add7", "#d8a8e2", "#ddabe0", "#f3b6d8", "#f8b7d5", "#efb3d7",
+   "#dba9dc", "#b999e4", "#6d7cf1", "#0b6df4", "#0a6cf3", "#0a6bef", "#0a69eb", "#0a69eb", "#2d73ec",
+   "#629af7", "#7eb6ff", "#93cbfe", "#9fd9ff", "#a0daff", "#a2deff", "#abe4ff", "#a0daff", "#8fc6ff",
+   "#7ca5ff", "#6a83fa", "#6668f9", "#7369fe", "#7969ff", "#786aff", "#726afe", "#656bfd", "#807af4"
+  ]
+ },
+ "sounds": {"cursor": "Cmn_UserIconBtn_Cursor", "cursorRepeat": "Cmn_UserIconBtn_Cursor_Repeat",
+            "decide": "Cmn_UserIconBtn_Decide", "limit": "Cmn_UserIconBtn_Cursor_Invalid",
+            "cancel": "Cmn_Shortcut_Cancel", "skip": "Cmn_Btn_Decide", "invalid": "Cmn_Btn_Decide_Invalid",
+            "touch": "Cmn_Btn_Touch", "add": "Cmn_Btn_Decide"},
+ "animations": {
+  "mask":    {"in": [[0, 0, 0.156691], [10, 1, 0]],   "out": [[0, 1, -0.217578], [10, 0, 0]]},
+  "sheet":   {"in": [[0, 0, 0.30142], [10, 1, 0]],    "out": [[0, 1, -0.225318], [6, 0, 0]]},
+  "content": {"in": [[0, 0, 0], [10, 1, 0]],          "out": [[0, 1, -0.325972], [4, 0.05, -0.075], [6, 0, 0]]},
+  "offsetY": {"in": [[0, 15, -1.9586], [10, 0, 0]],   "out": [[0, 0, 3.42679], [6, 15, 0]]},
+  "cursor":  {"in": [[0, 0, 0], [1, 1, 0]],           "out": [[0, 1, 0], [3, 0, -0.442033]]},
+  "decide":  [[0, 0, 0], [1, 0.14, 0], [3, 0.14, 0], [8, 0, 0]]
+ },
+
+ "elements": [
+  {"name": "L_BgMask", "type": "mask", "color": "ShadowBlack", "alpha": "AlphaLevelOut01"},
+  {"name": "A_Users", "type": "userSelect", "header": "Who's using the software?", "skip": "Skip",
+   "color": "BgDialog", "textColor": "FgMain", "discColor": "BgFill",
+   "sheetY": 450, "headerY": 526, "headerSize": 34, "usersY": 724,
+   "tile": 180, "gap": 32, "picture": 180, "pictureDy": 0, "nameDy": 114, "nameSize": 32, "nameWidth": 194,
+   "cursorW": 216, "cursorH": 288,
+   "scrollDelay": 60, "scrollSpeed": 2.4725, "scrollGap": 83.2,
+   "add": {"disc": 84, "icon": 64, "w": 140, "cursor": 96, "color": "FgSub", "max": 8, "spacer": 120, "spacerTight": 24},
+   "skipRaise": 130, "skipY": 880, "skipW": 360, "skipH": 80, "skipSize": 32},
+  {"name": "L_FooterLine", "type": "line", "x": 30, "y": 968, "w": 1860, "color": "FgLine"},
+  {"name": "L_CtrlIndicator", "type": "playerLights", "x": 57, "y": 1020, "onColor": "IndicatorOn", "glowColor": "IndicatorOnGlow", "offColor": "IndicatorOff"},
+  {"name": "L_FooterCtrl", "type": "controller", "x": 108, "y": 1020, "color": "FgMain"},
+  {"name": "L_Footer", "type": "hints", "x": 1823, "y": 1020, "color": "FgMain", "text": {"ok": "OK", "back": "Back"}}
+ ]
+}

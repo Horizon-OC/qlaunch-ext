@@ -26,12 +26,12 @@
  *   unusable the loader assigns one from the provider slot instead.
  *   Prefer fixed fake tids (they keep titles.json ranks and icon caches
  *   stable across reboots even if plugin load order changes).
- * TitleDonor: donor title id backing the launch (0 = none). The donor
+ * TitleDonor: donor title id backing the launch (0 = choose one). The donor
  *   is only the application container (title id, save data); its own
  *   code never runs.
  * TitleNro: NRO path (sdmc:/...) booted under the donor through the
  *   loader's versioned NRO payload (see <qlaunch/nro.h>). When set
- *   (with a donor), tapping the title boots the NRO and TitleLaunch
+ *   (with TitleDonor), tapping the title boots the NRO and TitleLaunch
  *   is neither required nor called. Without it the title is plain:
  *   TitleLaunch handles the tap (0 = handled).
  * TitleName: name length into out (<0 on error). This sets the
@@ -131,8 +131,9 @@ namespace vtitles {
 
     /// @brief Give the donor backing a virtual title, if any.
     /// @param tid Virtual title id.
-    /// @return Donor title id, or 0 for plain virtual titles.
-    u64 DonorOf(u64 tid);
+    /// @param donor Donor title id; 0 to choose one.
+    /// @return False for plain virtual titles.
+    bool DonorOf(u64 tid, u64 &donor);
 
     /// @brief Give the NRO booted under a virtual title's donor.
     /// @param tid Virtual title id.

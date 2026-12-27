@@ -46,3 +46,7 @@ dist/
 *.nro
 *.dksh
 *.undef
+
+tools/
+
+qlaunch-ext-sd.zip

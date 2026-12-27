@@ -3,6 +3,9 @@
 /* Pain... and suffering.           */
 
 #include "la.hpp"
+#include "qext.hpp"
+#include "sysinfo.hpp"
+#include <cstdio>
 #include <cstring>
 #include <shared/logging.hpp>
 
@@ -11,6 +14,7 @@ namespace la {
 namespace {
 
 AppletHolder g_holder{};
+bool g_fromOptions = false;
 
 u32 ControllerVersion()
 {
@@ -39,6 +43,8 @@ Result Create(AppletId id, s32 version)
         if (R_FAILED(trc))
             return trc;
     }
+    g_fromOptions = false;
+    qext_heap_release(); /* applets share our memory pool */
     Result rc = appletCreateLibraryApplet(&g_holder, id, LibAppletMode_AllForeground);
     if (R_FAILED(rc)) {
         logging::LogLine("[la] create %u rc=0x%X", (unsigned)id, rc);
@@ -73,6 +79,46 @@ Result Launch()
 Result Send(const void *data, size_t size)
 {
     return libappletPushInData(&g_holder, data, size);
+}
+
+void AddWebArg(WebCommonTLVStorage &storage, size_t &end, WebArgType type, const void *data, u16 size)
+{
+    WebArgTLV entry{};
+    entry.type = (u16)type;
+    entry.size = size;
+    memcpy(storage.data + end, &entry, sizeof(entry));
+    memcpy(storage.data + end + sizeof(entry), data, size);
+    end += sizeof(entry) + size;
+
+    WebArgHeader header;
+    memcpy(&header, storage.data, sizeof(header));
+    header.total_entries++;
+    memcpy(storage.data, &header, sizeof(header));
+}
+
+/* The arguments qlaunch 20 gives. libnx sets those of older systems, with another start screen. */
+void SetLegalArgs(WebCommonTLVStorage &storage, u64 tid, const char *path)
+{
+    memset(&storage, 0, sizeof(storage));
+    WebArgHeader header{};
+    header.shimKind = WebShimKind_Offline;
+    memcpy(storage.data, &header, sizeof(header));
+    size_t end = sizeof(header);
+
+    const u32 stick = WebLeftStickMode_Cursor;
+    AddWebArg(storage, end, WebArgType_LeftStickMode, &stick, sizeof(stick));
+    const u32 kind = WebDocumentKind_ApplicationLegalInformation;
+    AddWebArg(storage, end, WebArgType_DocumentKind, &kind, sizeof(kind));
+    AddWebArg(storage, end, WebArgType_ApplicationId, &tid, sizeof(tid));
+
+    static char document[0xC00];
+    memset(document, 0, sizeof(document));
+    strncpy(document, path, sizeof(document) - 1);
+    AddWebArg(storage, end, WebArgType_DocumentPath, document, sizeof(document));
+
+    WebBootFooterButtonEntry buttons[0x10] = {};
+    buttons[0].id = WebFooterButtonId_Type1; /* hidden */
+    AddWebArg(storage, end, WebArgType_BootFooterButton, buttons, sizeof(buttons));
 }
 
 } // namespace
@@ -185,8 +231,32 @@ Result OpenMiiEdit()
     return Start(AppletId_LibraryAppletMiiEdit, -1, &in, sizeof(in));
 }
 
+Result OpenMyPage(int userIndex)
+{
+    AccountUid users[8] = {};
+    int total = sysinfo::AccountList(users, 8);
+    if (userIndex < 0 || userIndex >= total || userIndex >= 8)
+        return MAKERESULT(Module_Libnx, LibnxError_BadInput);
+
+    /* Same arguments as friendsLaShowMyProfileForHomeMenu, without blocking. */
+    static FriendsLaArg arg; /* 4 KB: keep it off the stack */
+    memset(&arg, 0, sizeof(arg));
+    arg.hdr.type = FriendsLaArgType_ShowMyProfile;
+    arg.hdr.uid = users[userIndex];
+    logging::LogLine("[la] opening my page %d", userIndex);
+    if (hosversionAtLeast(9, 0, 0))
+        return Start(AppletId_LibraryAppletMyPage, 0x10000, &arg, sizeof(arg));
+
+    FriendsLaArgV1 old = {};
+    old.hdr = arg.hdr;
+    return Start(AppletId_LibraryAppletMyPage, 1, &old, sizeof(old));
+}
+
 Result OpenHomeApplet(HomeApplet which)
 {
+    if (which >= HomeApplet::MyPage)
+        return OpenMyPage((int)which - (int)HomeApplet::MyPage);
+
     switch (which) {
     case HomeApplet::Album:
         return OpenAlbum();
@@ -197,6 +267,46 @@ Result OpenHomeApplet(HomeApplet which)
     default:
         return MAKERESULT(Module_Libnx, LibnxError_BadInput);
     }
+}
+
+Result OpenLegalPage(u64 tid, LegalPage which)
+{
+    static const char *const kNames[kLegalPageCount] = { "important", "ipnotices", "support" };
+    if ((int)which < 0 || (int)which >= kLegalPageCount)
+        return MAKERESULT(Module_Libnx, LibnxError_BadInput);
+
+    SetRegion region = SetRegion_JPN;
+    if (R_FAILED(setGetRegionCode(&region)) || (int)region < 0 || region > SetRegion_HTK)
+        region = SetRegion_JPN; /* same as qlaunch */
+    char path[0x100];
+    snprintf(path, sizeof(path), "%s.htdocs/index.html?r=%d", kNames[(int)which], (int)region);
+
+    static WebCommonConfig config; /* 8 KB: keep it off the stack */
+    Result rc = webOfflineCreate(&config, WebDocumentKind_ApplicationLegalInformation, tid, path);
+    if (R_FAILED(rc)) {
+        logging::LogLine("[la] legal page rc=0x%X", rc);
+        return rc;
+    }
+    if (hosversionAtLeast(20, 0, 0))
+        SetLegalArgs(config.arg, tid, path);
+
+    logging::LogLine("[la] opening %s of %016llX", path, (unsigned long long)tid);
+    rc = Start(config.appletid, (s32)config.version, &config.arg, sizeof(config.arg));
+    g_fromOptions = R_SUCCEEDED(rc);
+    return rc;
+}
+
+Result OpenSaveTransfer(u64 tid)
+{
+    /* Switch 2 opens its settings applet (0x26, 040000000000100E). Switch 1 has none: there the
+       transfer is a part of the qlaunch that this replaces. */
+    logging::LogLine("[la] no save transfer on this system (%016llX)", (unsigned long long)tid);
+    return MAKERESULT(Module_Libnx, LibnxError_NotFound);
+}
+
+bool FromOptions()
+{
+    return g_fromOptions;
 }
 
 } // namespace la
