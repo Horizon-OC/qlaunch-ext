@@ -87,6 +87,7 @@ WA_LIBS := $(LIBNX)/lib/libnx.a
 # unresolved menu symbols to menu.undef or QEXT_EXTRA_UNDEF to pull them in.
 LDFLAGS += -Wl,--whole-archive $(WA_LIBS) -Wl,--no-whole-archive
 LDFLAGS += -g $(ARCH) -Wl,-Map,$(notdir $*.map) -Wl,--export-dynamic $(foreach s,$(HOST_NEEDS),-Wl$(comma)-u$(s))
+LDFLAGS += -Wl,--wrap=appletHolderStart
 
 LIBS	:= -ldlink -lnx -lstdc++ -lsupc++ -lm -lz
 

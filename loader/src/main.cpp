@@ -22,6 +22,7 @@
 extern "C" {
     /* Otherwise nothing will work*/
     u32 __nx_applet_type = AppletType_SystemApplet;
+    u64 __nx_vi_layer_id = 0; /* set by gfx_layer_init */
     u32 __nx_fs_num_sessions = 3;
     /* TODO: find out why I dont need NvServiceType_System */
     NvServiceType __nx_nv_service_type = NvServiceType_Applet;
@@ -503,39 +504,29 @@ static void gfx_exit(void)
 
 static Result gfx_layer_init(void)
 {
-    /* Create VI Layers for our service */
     Result rc = 0;
     if (!g_layerLive) {
-        /* Create the layer */
+        __nx_vi_layer_id = 0;
+        if (hosversionAtLeast(10, 0, 0)) {
+            u64 layer = 0, recording = 0;
+            rc = appletCreateManagedDisplaySeparableLayer(&layer, &recording);
+            if (R_SUCCEEDED(rc))
+                __nx_vi_layer_id = layer;
+            else
+                logging::LogLine("[gfx] separable layer rc=0x%X", rc);
+        }
         rc = viCreateLayer(&g_display, &g_layer);
         if (R_FAILED(rc))
             return rc;
         g_layerLive = true;
 
-        /* Scale layer to logical resolution */
+        /* Render at the display's logical resolution */
         s32 lw = 0, lh = 0;
         if (R_SUCCEEDED(viGetDisplayLogicalResolution(&g_display, &lw, &lh)) &&
             lw >= 640 && lh >= 360 && lw <= 7680 && lh <= 4320) {
             g_fbW = lw;
             g_fbH = lh;
         }
-
-        /* Set the layer size to the new resolution*/
-        viSetLayerSize(&g_layer, (s32)g_fbW, (s32)g_fbH);
-
-        /* Use a low priority to avoid overwriting other system UI */
-        /* 0 is probably used for the Quick Settings/notifications */
-        /* And 1 is likely used for swkbd */
-        viSetLayerZ(&g_layer, 2);
-
-        /* Default scaling mode */
-        viSetLayerScalingMode(&g_layer, ViScalingMode_FitToLayer);
-
-        /* Actually show the layer*/
-        viSetContentVisibility(true);
-
-        /* If the alpha is the default it won't display our layer correctly */
-        viSetDisplayAlpha(&g_display, 1.0f);
     }
     if (!g_winLive) {
         rc = nwindowCreateFromLayer(&g_win, &g_layer);

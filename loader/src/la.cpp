@@ -310,3 +310,13 @@ bool FromOptions()
 }
 
 } // namespace la
+
+extern "C" Result __real_appletHolderStart(AppletHolder *holder);
+
+extern "C" Result __wrap_appletHolderStart(AppletHolder *holder)
+{
+    const Result rc = appletTakeScreenShotOfOwnLayer(true, AppletCaptureSharedBuffer_CallerApplet);
+    if (R_FAILED(rc))
+        logging::LogLine("[la] background capture rc=0x%X", rc);
+    return __real_appletHolderStart(holder);
+}
