@@ -5,7 +5,6 @@
 
 #include "la.hpp"
 
-#include <shared/logging.hpp>
 
 #include <atomic>
 #include <cerrno>
@@ -130,8 +129,6 @@ namespace {
         u32 applet = 0, mode = 0, size = 0;
         const Result rc = nifmRequestGetAppletInfo(req, (u32)theme, s_signInArgs, sizeof(s_signInArgs),
                                                    &applet, &mode, &size);
-        logging::LogLine("[wifi] applet info rc=0x%X applet=0x%X size=0x%X", (unsigned)rc, (unsigned)applet,
-                         (unsigned)size);
         if (R_SUCCEEDED(rc) && applet == AppletId_LibraryAppletWifiWebAuth && size <= sizeof(s_signInArgs)) {
             s_signInApplet = applet;
             s_signInSize = size;
@@ -168,8 +165,6 @@ namespace {
             svcSleepThread(kPollIntervalNs);
         }
 
-        logging::LogLine("[wifi] request not available: state=%d result=0x%X", (int)state,
-                         (unsigned)nifmGetResult(req));
         NoteSignIn(req);
         nifmRequestCancel(req);
         return NoConnection();
@@ -439,13 +434,11 @@ namespace {
         Service scan{};
         s_scanStep.store(ScanStep_Create);
         Result rc = serviceDispatch(gen, 2, .out_num_objects = 1, .out_objects = &scan);
-        logging::LogLine("[wifi] scan create rc=0x%X", (unsigned)rc);
         if (R_FAILED(rc))
             return rc;
 
         s_scanStep.store(ScanStep_Submit);
         rc = serviceDispatch(&scan, 0);
-        logging::LogLine("[wifi] scan submit rc=0x%X", (unsigned)rc);
 
         if (R_SUCCEEDED(rc)) {
             Handle evHandle = 0;
@@ -453,7 +446,6 @@ namespace {
             rc = serviceDispatch(&scan, 3,
                                  .out_handle_attrs = { SfOutHandleAttr_HipcCopy },
                                  .out_handles = &evHandle);
-            logging::LogLine("[wifi] scan event rc=0x%X handle=0x%X", (unsigned)rc, (unsigned)evHandle);
 
             if (R_SUCCEEDED(rc)) {
                 Event ev{};
@@ -461,7 +453,6 @@ namespace {
                 s_scanStep.store(ScanStep_Wait);
                 rc = eventWait(&ev, kScanWaitNs);
                 eventClose(&ev);
-                logging::LogLine("[wifi] scan wait rc=0x%X", (unsigned)rc);
             }
         }
 
@@ -471,7 +462,6 @@ namespace {
         if (R_SUCCEEDED(rc)) {
             s_scanStep.store(ScanStep_Result);
             rc = serviceDispatch(&scan, 2);
-            logging::LogLine("[wifi] scan result rc=0x%X", (unsigned)rc);
         }
         serviceClose(&scan);
         if (R_FAILED(rc) && !timedOut)
@@ -484,7 +474,6 @@ namespace {
         rc = serviceDispatchInOut(gen, 47, flags, count,
                                 .buffer_attrs = { SfBufferAttr_Out | SfBufferAttr_HipcMapAlias },
                                 .buffers = { { s_scanBuf, sizeof(s_scanBuf) } });
-        logging::LogLine("[wifi] scan data rc=0x%X count=%u", (unsigned)rc, (unsigned)count);
         if (R_FAILED(rc))
             return rc;
 
@@ -607,12 +596,6 @@ namespace {
     {
         Uuid newId{};
         Result rc = nifmSetNetworkProfile(p, &newId);
-        logging::LogLine("[wifi] SetNetworkProfile rc=0x%X ssidLen=%u passLen=%u ipAuto=%u dnsAuto=%u proxy=%u",
-                         (unsigned)rc, (unsigned)p->wireless_setting_data.ssid_len,
-                         (unsigned)p->wireless_setting_data.passphrase[0],
-                         (unsigned)p->ip_setting_data.ip_address_setting.is_automatic,
-                         (unsigned)p->ip_setting_data.dns_setting.is_automatic,
-                         (unsigned)p->ip_setting_data.proxy_setting.enabled);
         if (R_FAILED(rc))
             return rc;
         if (memcmp(newId.uuid, orig.uuid, sizeof(orig.uuid)) != 0)
@@ -679,7 +662,6 @@ namespace wifi {
             return MAKERESULT(Module_Libnx, LibnxError_NotInitialized);
         s_signIn.store(false);
         const Result rc = la::Start((AppletId)s_signInApplet, 0, s_signInArgs, s_signInSize);
-        logging::LogLine("[wifi] sign-in applet rc=0x%X", (unsigned)rc);
         return rc;
     }
 

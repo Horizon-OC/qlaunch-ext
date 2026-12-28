@@ -5,7 +5,6 @@
 #include "qext.hpp"
 #include "wifi.hpp"
 
-#include <shared/logging.hpp>
 
 #include <arpa/inet.h>
 #include <sys/socket.h>
@@ -119,19 +118,6 @@ namespace {
                                              : type == NifmInternetConnectionType_Ethernet;
         s_now.bars = bars > 3 ? 3 : bars;
         Rename(s_now.profile);
-
-        static Result lastStatus, lastProfile, lastIp;
-        static int lastValue = -1;
-        const int value = (int)status * 4 + (s_now.ip != 0) * 2 + s_now.connected;
-        if (rcStatus != lastStatus || rcProfile != lastProfile || rcIp != lastIp || value != lastValue) {
-            lastStatus = rcStatus;
-            lastProfile = rcProfile;
-            lastIp = rcIp;
-            lastValue = value;
-            logging::LogLine("[net] now: status rc=0x%X value=%d type=%d; profile rc=0x%X interface=%d; ip rc=0x%X set=%d",
-                             (unsigned)rcStatus, (int)status, (int)type, (unsigned)rcProfile,
-                             (int)s_now.profile.unk_x54, (unsigned)rcIp, s_now.ip != 0);
-        }
         return s_now;
     }
 
@@ -190,21 +176,6 @@ namespace {
     NifmNetworkProfileBasicInfo s_saved[kSavedMax];
     int s_savedCount = 0;
 
-    /* What the system has stored, beside what nifm lists, for when the two are thought to differ. */
-    void LogStored()
-    {
-        SetSysNetworkSettings *stored = static_cast<SetSysNetworkSettings *>(calloc(kSavedMax, sizeof(*stored)));
-        if (!stored)
-            return;
-        s32 count = 0;
-        const Result rc = setsysGetNetworkSettings(&count, stored, kSavedMax);
-        logging::LogLine("[net] stored in set:sys rc=0x%X count=%d", (unsigned)rc, (int)count);
-        for (s32 i = 0; R_SUCCEEDED(rc) && i < count && i < kSavedMax; i++)
-            logging::LogLine("[net]   stored %d: '%.63s' flags=0x%X wired=0x%X", (int)i, stored[i].name,
-                             (unsigned)stored[i].connection_flags, (unsigned)stored[i].wired_flag);
-        free(stored);
-    }
-
     void ReadSaved()
     {
         s32 total = 0;
@@ -213,17 +184,6 @@ namespace {
         if (!nifm.open)
             return;
         const Result rc = nifmEnumerateNetworkProfiles(NifmNetworkProfileType_User, s_saved, kSavedMax, &total);
-        static Result lastRc;
-        static s32 lastTotal = -1;
-        if (rc != lastRc || total != lastTotal) {
-            lastRc = rc;
-            lastTotal = total;
-            logging::LogLine("[net] saved profiles rc=0x%X total=%d", (unsigned)rc, (int)total);
-            for (s32 i = 0; R_SUCCEEDED(rc) && i < total && i < kSavedMax; i++)
-                logging::LogLine("[net]   saved %d: '%.63s' connection=%d ssid=%d", (int)i, s_saved[i].network_name,
-                                 (int)s_saved[i].connection_type, (int)s_saved[i].ssid_len);
-            LogStored();
-        }
         if (R_FAILED(rc))
             return;
         s_savedCount = total < 0 ? 0 : total < kSavedMax ? total : kSavedMax;
@@ -826,7 +786,6 @@ namespace {
         const Uuid before = profile.uuid;
         Uuid saved{};
         const Result rc = nifmSetNetworkProfile(&profile, &saved);
-        logging::LogLine("[net] SetNetworkProfile rc=0x%X", (unsigned)rc);
         if (R_FAILED(rc)) {
             snprintf(s_saveError, sizeof(s_saveError), "system");
             return false;
