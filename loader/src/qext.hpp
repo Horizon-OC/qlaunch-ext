@@ -52,6 +52,11 @@ int qext_rights_screen(void);
 int qext_user_needed(u64 tid);
 int qext_user_choose(u64 tid, int userIndex);
 void qext_user_create(void);
+/* System settings by name (settings.hpp). get and set return 1 when it worked, text a length or -1. */
+int qext_setting_get(const char *key, int *out);
+int qext_setting_set(const char *key, int value);
+int qext_setting_text(const char *key, char *out, unsigned cap);
+int qext_setting_set_text(const char *key, const char *value);
 int qext_account_name(AccountUid uid, char *out, unsigned cap);
 
 int qext_title_installed(u64 tid);
@@ -99,6 +104,13 @@ typedef struct SwkbdOptions {
     unsigned minLength;      /* Minimum input length (0 = none). */
     unsigned maxLength;      /* Maximum input length (0 = internal cap). */
     int blurBackground;      /* Non-zero blurs the background behind the keyboard. */
+    int password;            /* Non-zero hides what is typed. */
+    int numeric;             /* Non-zero shows the number pad, with a full stop. */
+    int allowEmpty;          /* Non-zero: confirming nothing returns 0 instead of -1. */
+    const char *guideText;   /* If set, the text is typed in a box with this shown in it. */
+    int fullStop;            /* Non-zero adds a full stop to the number pad. */
+    int anyLanguage;         /* Non-zero offers every keyboard, with word prediction. */
+    void *textCheck;         /* SwkbdTextCheckCb that must accept what was typed. */
 } SwkbdOptions;
 
 int qext_swkbd_show_ex(const SwkbdOptions *options, char *out, unsigned cap);
@@ -113,23 +125,6 @@ Result qext_game_picture(void *out, unsigned size);
 
 /* set:sys. Each call opens its own session. Values are typed as the libnx
    structs; bool flags use int (0 or 1). */
-Result qext_setsys_get_color_set(ColorSetId *out);
-Result qext_setsys_set_color_set(ColorSetId id);
-Result qext_setsys_get_lock_screen(int *out);
-Result qext_setsys_set_lock_screen(int on);
-Result qext_setsys_get_backlight(SetSysBacklightSettings *out);
-Result qext_setsys_set_backlight(const SetSysBacklightSettings *in);
-Result qext_setsys_get_tv(SetSysTvSettings *out);
-Result qext_setsys_set_tv(const SetSysTvSettings *in);
-Result qext_setsys_get_audio_volume(int device, SetSysAudioVolume *out);
-Result qext_setsys_set_audio_volume(int device, const SetSysAudioVolume *in);
-Result qext_setsys_get_notifications(SetSysNotificationSettings *out);
-Result qext_setsys_set_notifications(const SetSysNotificationSettings *in);
-Result qext_setsys_get_primary_album_storage(int *out);
-Result qext_setsys_set_primary_album_storage(int storage);
-Result qext_setsys_get_vibration_volume(float *out);
-Result qext_setsys_set_vibration_volume(float volume);
-Result qext_setsys_get_settings_item(const char *name, const char *key, void *out, size_t cap, u64 *sizeOut);
 
 /* WiFi (nifm). Jobs run on a worker thread: start, then poll job_state.
    job_state: 0 idle, 1 running, 2 ok, 3 failed. start: 0 started, -1 busy or invalid. */

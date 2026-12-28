@@ -25,8 +25,20 @@ namespace S2Dialog {
     /// @param minutes Time left, for StatusTime.
     void SetProgress(float percent, Status status, int minutes);
 
+    /// Where the connecting dialog is (stock NetDlgCntTest): joining the network, then testing the internet.
+    enum NetStage { NetJoining, NetTesting, NetSuccess, NetJoinFailed, NetTestFailed, NetNeedsSignIn };
+
+    /// @brief Start over, before opening the dialog. A wired connection has no access point.
+    void ResetNetwork(bool wired);
+
+    /// @brief Move on. Once a result is in, the Cancel button becomes OK.
+    void SetNetwork(NetStage stage);
+
     /// @brief Set the title whose icon the dialogs with one show.
     void SetTitle(u64 titleId);
+
+    /// @brief The text of the dialogs that are marked "dynamic" in the layout.
+    void SetMessage(const char *text);
 
     /// @brief Whether the check button of the current dialog is on.
     bool Checked();

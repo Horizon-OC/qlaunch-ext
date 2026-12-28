@@ -103,6 +103,9 @@ namespace S2Kit {
     /// @brief Scale everything drawn from now on around a point, in framebuffer pixels. Begin sets it to 1.
     void SetZoom(float scale, float centerX = 0.0f, float centerY = 0.0f);
 
+    /// @brief Squash everything drawn from now on towards a line, in framebuffer pixels. Begin sets it to 1.
+    void SetStretch(float scaleY, float centerY = 0.0f);
+
     /// @brief How much of the screen a fade hides. The host draws its own font above everything else, so that text fades with it.
     void SetVeil(float opacity);
 
@@ -171,6 +174,9 @@ namespace S2Kit {
     /// @brief One design unit wide line, centred on x.
     void VLine(float x, float y, float h, Rgb c);
     void UiLine(int size, const char *text, float x, float centerY, Rgb c);
+
+    /// @brief UiLine, narrowed to fit a width when it is longer.
+    void UiFit(int size, int narrow, const char *text, float x, float centerY, float width, Rgb c);
 
     /// @brief Text broken at line breaks, and at spaces to fit a width.
     /// @return Its height.

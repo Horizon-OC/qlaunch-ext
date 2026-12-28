@@ -37,6 +37,8 @@ enum class LegalPage : int {
 };
 constexpr int kLegalPageCount = 3;
 Result OpenLegalPage(u64 tid, LegalPage which);
+/* The console's own Intellectual Property Notices. */
+Result OpenSystemNotices();
 
 /* Transfer the save data of a title to a nearby system. Always fails: Switch 1 has no applet for it. */
 Result OpenSaveTransfer(u64 tid);

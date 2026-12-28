@@ -13,8 +13,8 @@ namespace S2Kit {
 
     namespace {
 
-        constexpr int kMaxSprites = 128;
-        constexpr int kMaxGlyphs = 2048;
+        constexpr int kMaxSprites = 160;
+        constexpr int kMaxGlyphs = 4096;
 
         Sheet *s_sheet = NULL; /* the current one */
         const MenuHostApi *s_host = NULL;
@@ -22,6 +22,7 @@ namespace S2Kit {
         float s_opacity = 1.0f;
         float s_veil = 0.0f;
         struct { float scale, x, y; } s_zoom = { 1.0f, 0.0f, 0.0f };
+        struct { float scale, y; } s_stretch = { 1.0f, 0.0f };
 
         /// @brief Zoom a rectangle; shared edges stay shared.
         void Zoom(int &x, int &y, int &w, int &h)
@@ -32,6 +33,11 @@ namespace S2Kit {
                 x = Round(s_zoom.x + ((float)x - s_zoom.x) * s_zoom.scale);
                 y = Round(s_zoom.y + ((float)y - s_zoom.y) * s_zoom.scale);
                 w = right - x;
+                h = bottom - y;
+            }
+            if (s_stretch.scale != 1.0f) {
+                const int bottom = Round(s_stretch.y + ((float)(y + h) - s_stretch.y) * s_stretch.scale);
+                y = Round(s_stretch.y + ((float)y - s_stretch.y) * s_stretch.scale);
                 h = bottom - y;
             }
         }
@@ -185,6 +191,11 @@ namespace S2Kit {
                 const u64 x = GlyphOrder(*(const Glyph *)a), y = GlyphOrder(*(const Glyph *)b);
                 return x < y ? -1 : x > y; /* FindGlyph searches a sorted list */
             });
+            /* Keep only what the screen has: the heap is small. */
+            if (s.glyphCount > 0) {
+                Glyph *less = (Glyph *)realloc(s.glyphs, (size_t)s.glyphCount * sizeof(Glyph));
+                s.glyphs = less ? less : s.glyphs;
+            }
             return ok;
         }
 
@@ -366,6 +377,7 @@ namespace S2Kit {
         s_host = host;
         s_opacity = 1.0f;
         s_zoom.scale = 1.0f;
+        s_stretch.scale = 1.0f;
         if (!sheet.ready || !host || !EnsureTexture()) {
             return false;
         }
@@ -381,6 +393,11 @@ namespace S2Kit {
     void SetZoom(float scale, float centerX, float centerY)
     {
         s_zoom = { scale, centerX, centerY };
+    }
+
+    void SetStretch(float scaleY, float centerY)
+    {
+        s_stretch = { scaleY, centerY };
     }
 
     void SetVeil(float opacity)
@@ -602,44 +619,70 @@ namespace S2Kit {
         return (float)size * (901.0f / 1024.0f - 0.5f); /* ascender 901, descender 123 */
     }
 
+    namespace {
+
+        /* One character of a text in a UI size: from the layout's picture when it was baked there,
+           else from the menu (names and titles in other scripts). */
+        struct Char { unsigned cp; char utf8[8]; const Glyph *baked; float advance; };
+
+        Char NextChar(int size, const char *&text)
+        {
+            Char c = {};
+            const char *start = text;
+            c.cp = s_host->fontNext(&text);
+            const size_t n = (size_t)(text - start);
+            memcpy(c.utf8, start, n < sizeof(c.utf8) ? n : sizeof(c.utf8) - 1);
+            c.baked = FindGlyph(size, c.cp, 0);
+            c.advance = c.baked ? c.baked->adv * kPx : s_host->fontMeasure(c.utf8, (float)size);
+            return c;
+        }
+
+        float Width(int size, const char *text)
+        {
+            float w = 0.0f;
+            while (*text) {
+                w += NextChar(size, text).advance;
+            }
+            return w;
+        }
+
+    } // namespace
+
     void UiText(int size, const char *text, float x, float baseline, Rgb c)
     {
-        if (TextWidth(size, text) >= 0.0f) {
-            Text(size, text, x, Round(baseline / kPx), c);
-        } else {
-            s_host->fontDraw(text, x, baseline, (float)size, c.r, c.g, c.b, s_opacity * (1.0f - s_veil));
+        while (*text) {
+            const Char one = NextChar(size, text);
+            if (one.baked) {
+                DrawGlyph(size, one.cp, x, Round(baseline / kPx), c);
+            } else {
+                s_host->fontDraw(one.utf8, x, baseline, (float)size, c.r, c.g, c.b, s_opacity * (1.0f - s_veil));
+            }
+            x += one.advance;
         }
     }
 
     float UiWidth(int size, const char *text)
     {
-        const float w = TextWidth(size, text);
-        return ceilf(w >= 0.0f ? w : s_host->fontMeasure(text, (float)size));
+        return ceilf(Width(size, text));
     }
 
     void ScrollText(int size, const char *text, float x, float baseline, float boxWidth, float offset, float gap, Rgb c)
     {
-        const bool baked = TextWidth(size, text) >= 0.0f;
         const float width = UiWidth(size, text);
         const int clipL = Round(x / kPx), clipR = Round((x + boxWidth) / kPx);
         float pen = 0.0f;
         while (*text) {
-            const char *start = text;
-            unsigned cp = s_host->fontNext(&text);
-            char one[8] = {};
-            size_t n = (size_t)(text - start);
-            memcpy(one, start, n < sizeof(one) ? n : sizeof(one) - 1);
-            float adv = baked ? FindGlyph(size, cp, 0)->adv * kPx : s_host->fontMeasure(one, (float)size);
-            float at = pen - offset + (pen + adv < offset ? width + gap : 0.0f);
-            pen += adv;
-            if (at + adv < 0.0f || at > boxWidth) {
+            const Char one = NextChar(size, text);
+            const float at = pen - offset + (pen + one.advance < offset ? width + gap : 0.0f);
+            pen += one.advance;
+            if (at + one.advance < 0.0f || at > boxWidth) {
                 continue;
             }
-            if (baked) {
-                DrawGlyph(size, cp, x + at, Round(baseline / kPx), c, clipL, clipR);
-            } else if (at >= 0.0f && at + adv <= boxWidth) {
-                /* The menu font has no clipping, so only whole glyphs are shown. */
-                s_host->fontDraw(one, x + at, baseline, (float)size, c.r, c.g, c.b, s_opacity * (1.0f - s_veil));
+            if (one.baked) {
+                DrawGlyph(size, one.cp, x + at, Round(baseline / kPx), c, clipL, clipR);
+            } else {
+                s_host->fontDrawClipped(one.utf8, x + at, baseline, (float)size, c.r, c.g, c.b,
+                                        s_opacity * (1.0f - s_veil), x, x + boxWidth);
             }
         }
     }
@@ -734,6 +777,13 @@ namespace S2Kit {
         UiText(size, text, x, centerY + TextDrop(size), c);
     }
 
+    void UiFit(int size, int narrow, const char *text, float x, float centerY, float width, Rgb c)
+    {
+        const char *first = text;
+        const bool fits = UiWidth(size, text) <= width || !FindGlyph(narrow, s_host->fontNext(&first), 0);
+        UiText(fits ? size : narrow, text, x, centerY + TextDrop(size), c);
+    }
+
     float Paragraph(int size, const char *text, float x, float y, float width, Rgb c, bool draw, bool centred)
     {
         const float step = (float)size * kLineHeight;
@@ -772,8 +822,13 @@ namespace S2Kit {
         return height;
     }
 
+    static const unsigned kPadHandheld = 0xE121;
+
     void PlayerLights(float px, float py, Rgb on, Rgb glow, Rgb off)
     {
+        if (s_host->padGlyph() == kPadHandheld) {
+            return; /* only a wireless controller has a player number */
+        }
         const int x = Round(px / kPx), y = Round(py / kPx);
         for (int i = 0; i < 4; i++) {
             char name[20];
@@ -791,6 +846,9 @@ namespace S2Kit {
         const Glyph *pad = FindGlyph(FontPad, s_host->padGlyph(), 0);
         if (s_host->padGlyph() == 0xE122) {
             Put("joycons", ink, x, y);
+        } else if (pad && s_host->padGlyph() == kPadHandheld) {
+            /* No player light: centred on the space the light (x - 56) and the icon (to x + 32) share. */
+            Blit(x - 8 - pad->w / 2, y - pad->h / 2, pad->w, pad->h, pad->x, pad->y, pad->w, pad->h, ink, 1.0f);
         } else if (pad) {
             Blit(x - 23 + pad->ox, y + 17 + pad->oy, pad->w, pad->h, pad->x, pad->y, pad->w, pad->h, ink, 1.0f);
         }

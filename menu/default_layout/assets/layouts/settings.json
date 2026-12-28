@@ -1,0 +1,634 @@
+{
+ "format": "qlaunch-layout",
+ "version": 1,
+ "name": "Settings",
+ "canvas": {"w": 1920, "h": 1080},
+ "image": "settings.png",
+ "sprites": "settings.sprites.json",
+ "palette": {
+  "Bg": {"light": "#ebebeb", "dark": "#1c1c1c"},
+  "BgPlate": {"light": "#f4f4f4", "dark": "#2e2e2e"},
+  "BgDialogPlate": {"light": "#fafafa", "dark": "#3e3e3e"},
+  "BgSelect": {"light": "#f8f8f8", "dark": "#3c3c3c"},
+  "BgInvalid": {"light": "#e0e0e0", "dark": "#262626"},
+  "FgMain": {"light": "#101010", "dark": "#e0e0e0"},
+  "FgSub": {"light": "#6a6a70", "dark": "#b0b0b0"},
+  "FgAccent": {"light": "#0266d8", "dark": "#20ccff"},
+  "FgLine": {"light": "#a2a2a2", "dark": "#6c6c6c"},
+  "FgInvalid": {"light": "#c0c0c0", "dark": "#606060"},
+  "ShadowBlack": {"light": "#00000d", "dark": "#00000d"},
+  "IndicatorOn": {"light": "#00d000", "dark": "#89ff00"},
+  "IndicatorOnGlow": {"light": "#a2fb6a", "dark": "#408e00"},
+  "IndicatorOff": {"light": "#c0c0c0", "dark": "#686868"},
+  "ToggleOff": {"light": "#8a8a90", "dark": "#6c6c6c"},
+  "Knob": {"light": "#ffffff", "dark": "#ffffff"},
+  "AmiiboInk": {"light": "#000000", "dark": "#ffffff"},
+  "Amiibo0": {"light": "#e6001e", "dark": "#e6001e"},
+  "Amiibo1": {"light": "#a5c80f", "dark": "#a5c80f"},
+  "Amiibo2": {"light": "#009beb", "dark": "#009beb"},
+  "Amiibo3": {"light": "#009682", "dark": "#009682"},
+  "Amiibo4": {"light": "#f5aa00", "dark": "#f5aa00"},
+  "Amiibo5": {"light": "#e62d8c", "dark": "#e62d8c"},
+  "IllustWhite": {"light": "#ffffff", "dark": "#efefef"},
+  "IllustSkin": {"light": "#fadebe", "dark": "#fadebe"},
+  "IllustHair": {"light": "#326487", "dark": "#326487"},
+  "IllustCloth": {"light": "#e6ecfa", "dark": "#90a0bb"},
+  "IllustLine": {"light": "#1b3447", "dark": "#223f59"},
+  "IllustCode": {"light": "#000000", "dark": "#000000"},
+  "MiiEdge": {"light": "#4a6e73", "dark": "#4a6e73"},
+  "MiiFace": {"light": "#ffffff", "dark": "#ffffff"},
+  "FgPaleMain": {"light": "#c8c8c8", "dark": "#606060"},
+  "BgAccent": {"light": "#0266d8", "dark": "#2fb1e4"},
+  "SliderKnob": {"light": "#f8f8f8", "dark": "#f8f8f8"},
+  "KnobShade": {"light": "#00000d", "dark": "#00000d"}
+ },
+ "alphas": {"AlphaLevelOut01": {"light": 0.6, "dark": 0.8}},
+ "cursor": {
+  "turnFrames": 400,
+  "stops": [
+   "#b190e7",
+   "#d2a3d9",
+   "#e2abd5",
+   "#e4add7",
+   "#d8a8e2",
+   "#ddabe0",
+   "#f3b6d8",
+   "#f8b7d5",
+   "#efb3d7",
+   "#dba9dc",
+   "#b999e4",
+   "#6d7cf1",
+   "#0b6df4",
+   "#0a6cf3",
+   "#0a6bef",
+   "#0a69eb",
+   "#0a69eb",
+   "#2d73ec",
+   "#629af7",
+   "#7eb6ff",
+   "#93cbfe",
+   "#9fd9ff",
+   "#a0daff",
+   "#a2deff",
+   "#abe4ff",
+   "#a0daff",
+   "#8fc6ff",
+   "#7ca5ff",
+   "#6a83fa",
+   "#6668f9",
+   "#7369fe",
+   "#7969ff",
+   "#786aff",
+   "#726afe",
+   "#656bfd",
+   "#807af4"
+  ]
+ },
+ "sounds": {
+  "invalid": "Cmn_Btn_Decide_Invalid",
+  "touch": "Cmn_Btn_Touch",
+  "limit": "Cmn_Btn_Cursor_Limit",
+  "cancel": "Cmn_Shortcut_Cancel"
+ },
+ "animations": {
+  "fades": [
+   {"name": "mask", "in": [[0, 0, 0], [4, 0.24, 0.125], [8, 1, 0]], "out": [[0, 1, 0], [4, 0.24, -0.125], [8, 0, 0]]},
+   {"name": "window", "in": [[0, 0, 0], [4, 0.24, 0.125], [8, 1, 0]], "out": [[0, 1, 0], [4, 0.24, -0.125], [8, 0, 0]]},
+   {"name": "content", "in": [[0, 0, 0], [4, 0.24, 0.125], [8, 1, 0]], "out": [[0, 1, 0], [4, 0.24, -0.125], [8, 0, 0]]},
+   {"name": "footerLine", "in": [[0, 0, 0], [4, 0.24, 0.125], [8, 1, 0]], "out": [[0, 1, 0], [4, 0.24, -0.125], [8, 0, 0]]},
+   {"name": "footer", "in": [[0, 1, 0]], "out": [[0, 1, 0], [1, 0, 0]]}
+  ],
+  "page": {"in": [[0, 0, 1], [1, 1, 0]], "out": [[0, 1, -1], [1, 0, 0]]},
+  "state": {"in": [[0, 0, 0.333333], [3, 1, 0]], "out": [[0, 1, -0.333333], [3, 0, 0]]},
+  "fader": {"in": [[0, 0, 0], [4, 0.24, 0.125], [8, 1, 0]], "out": [[0, 1, 0], [8, 1, 0], [12, 0.24, -0.125], [16, 0, 0]]},
+  "cursor": {"in": [[0, 0, 0], [1, 1, 0]], "out": [[0, 1, 0], [3, 0, -0.442033]]},
+  "base": {"in": [[0, 0, 0], [1, 1, 0]], "out": [[0, 1, 0], [3, 0, -0.333333]]},
+  "accent": {"in": [[0, 0, 0], [1, 1, 0]], "out": [[0, 1, 0], [1, 0, 0]]},
+  "touch": {"in": [[0, 0, 0], [1, 0.24, 0]], "out": [[0, 0.24, 0], [6, 0, 0]]},
+  "decide": [[0, 0, 0], [1, 0.14, 0], [3, 0.14, 0], [8, 0, 0]],
+  "limitX": [[0, 0, 10], [1, 10, 10], [1, 10, -6.5], [3, -3, 0], [7, 2, 0], [10, -1, 0], [12, 0, 0]],
+  "limitY": [[0, 0, 8], [1, 8, 8], [1, 8, -5.5], [3, -3, 0], [7, 2, 0], [10, -1, 0], [12, 0, 0]],
+  "toggle": {"in": [[0, 0, 0.2], [6, 1, 0]], "out": [[0, 1, -0.2], [6, 0, 0]]},
+  "popup": {"in": [[0, 0, 1], [1, 1, 0]], "out": [[0, 1, -0.636], [4, 0, 0]]}
+ },
+ "elements": [
+  {"name": "L_Bg", "type": "plate", "fades": ["window"], "x": 0, "y": 0, "w": 1920, "h": 1080, "color": "Bg"},
+  {
+   "name": "S_Nav",
+   "type": "nav",
+   "textWidth": 368,
+   "fades": ["window", "content"],
+   "x": 136,
+   "y": 128,
+   "w": 464,
+   "h": 840,
+   "itemHeight": 112,
+   "pitch": 112,
+   "textX": 64,
+   "textSize": 33,
+   "top": 32,
+   "bottom": 64,
+   "lineInset": 4,
+   "color": "FgMain",
+   "currentColor": "FgAccent",
+   "focusColor": "BgSelect",
+   "lineColor": "FgLine",
+   "accent": {"x": 26, "w": 6, "h": 86},
+   "repeatDelay": 12,
+   "repeatPeriod": 4,
+   "sounds": {"cursor": "Cmn_NavBtn_Cursor", "cursorRepeat": "Cmn_NavBtn_Cursor_Repeat", "decide": "Cmn_Btn_Decide"},
+   "items": [
+    {
+     "text": "Support / Health & Safety",
+     "line": 1,
+     "page": [
+      {"type": "text", "text": "To learn more about Nintendo Switch and its features, please visit the Nintendo Support website on your PC or smart device."},
+      {"type": "help", "text": "support.nintendo.com", "above": 32},
+      {"line": 1, "type": "button", "text": " Safety Precautions", "action": "none", "above": 32},
+      {"line": 2, "type": "button", "text": "Error History", "action": "none"}
+     ]
+    },
+    {
+     "text": "Airplane Mode",
+     "page": [
+      {"line": 1, "type": "toggle", "text": "Airplane Mode", "key": "airplane", "disableIf": {"key": "airplaneState", "value": 2}, "notice": {"key": "airplaneNotice", "dialogs": ["SetFlightModeDisconnectBluetoothController"]}},
+      {"type": "aside", "text": "Turns off all wireless communication, including Wi-Fi and Bluetooth. Some types of wireless communication can still be manually toggled on while the system's in airplane mode.\nYou can adjust these options from Quick Settings (hold ).", "showIf": {"key": "airplaneState", "value": 0}},
+      {"type": "aside", "text": "Can't use airplane mode while the console is connected to a TV.", "showIf": {"key": "airplaneState", "value": 2}},
+      {"line": 2, "type": "toggle", "text": "Bluetooth®", "key": "bluetooth", "showIf": {"key": "airplaneState", "value": 1}, "notice": {"key": "bluetoothNotice", "dialogs": ["SetFlightModeDisconnectBluetoothController", "SetFlightModeBluetoothOnForConsoleMode"]}},
+      {"type": "aside", "text": "Lets wireless controllers and Bluetooth audio devices pair and connect. Automatically turned on when console's connected to a TV.", "above": 16, "showIf": {"key": "airplaneState", "value": 1}},
+      {"line": 1, "type": "toggle", "text": "Wi-Fi", "key": "wifi", "showIf": {"key": "airplaneState", "value": 1}},
+      {"type": "aside", "text": "Lets the system connect to the internet and communicate with other Nintendo Switch 2 and Nintendo Switch systems.", "showIf": {"key": "airplaneState", "value": 1}},
+      {"line": 1, "type": "toggle", "text": "NFC", "key": "nfc", "showIf": {"key": "airplaneState", "value": 1}},
+      {"type": "aside", "text": "Lets the system read and write amiibo and other NFC accessories.", "showIf": {"key": "airplaneState", "value": 1}}
+     ]
+    },
+    {
+     "text": "Screen Brightness",
+     "page": [
+      {"line": 1, "type": "toggle", "text": "Auto-Brightness", "key": "autoBrightness", "showIf": {"key": "docked", "value": 0}},
+      {"type": "slider", "key": "brightness", "min": 0, "max": 100, "step": 5, "showIf": {"key": "docked", "value": 0}},
+      {"type": "aside", "text": "◆ You can also adjust brightness in Quick Settings (hold ).", "showIf": {"key": "docked", "value": 0}},
+      {"type": "notice", "text": "Screen brightness can't be changed while connected to a TV.", "showIf": {"key": "docked", "value": 1}}
+     ]
+    },
+    {
+     "text": "Bluetooth® Audio",
+     "line": 1,
+     "page": [
+      {"line": 1, "type": "button", "text": "", "action": "btDevice", "value": 0},
+      {"line": 2, "type": "button", "text": "", "action": "btDevice", "value": 1},
+      {"line": 2, "type": "button", "text": "", "action": "btDevice", "value": 2},
+      {"line": 2, "type": "button", "text": "", "action": "btDevice", "value": 3},
+      {"line": 2, "type": "button", "text": "", "action": "btDevice", "value": 4},
+      {"line": 2, "type": "button", "text": "", "action": "btDevice", "value": 5},
+      {"line": 2, "type": "button", "text": "", "action": "btDevice", "value": 6},
+      {"line": 2, "type": "button", "text": "", "action": "btDevice", "value": 7},
+      {"line": 2, "type": "button", "text": "", "action": "btDevice", "value": 8},
+      {"line": 2, "type": "button", "text": "", "action": "btDevice", "value": 9},
+      {"line": 1, "type": "button", "text": "Pair Device", "action": "btPair", "above": 32},
+      {"type": "aside", "text": "To use Bluetooth audio, you must first pair a device.\n◆Up to two wireless controllers can connect while using Bluetooth audio.\n◆Bluetooth audio can't be used while connected to other local users.\n◆Bluetooth microphones can't be used.\n◆You may experience delayed audio depending on your Bluetooth device.\n◆Connect or disconnect devices from Quick Settings (hold )."}
+     ]
+    },
+    {
+     "text": "Internet",
+     "page": [
+      {"line": 1, "type": "button", "text": "Internet Settings", "action": "doc:netlist"},
+      {"line": 2, "type": "button", "text": "Test Connection", "action": "doc:nettest"},
+      {"type": "header", "text": "Connection Status"},
+      {"type": "info", "height": 50, "text": "Connection", "key": "inetStatus"},
+      {"type": "info", "height": 50, "text": "System MAC Address", "key": "mac"},
+      {"type": "info", "height": 50, "text": "Wireless Network", "key": "inetSsid", "showIf": {"key": "inetWireless", "value": 1}},
+      {"type": "info", "height": 50, "text": "Security Type", "key": "inetSecurity", "showIf": {"key": "inetWireless", "value": 1}},
+      {"type": "info", "height": 50, "text": "Signal Strength", "key": "inetBars", "showIf": {"key": "inetWireless", "value": 1}},
+      {"type": "info", "height": 50, "text": "IP Address (IPv4)", "key": "inetIp", "showIf": {"key": "inetConnected", "value": 1}},
+      {"type": "info", "height": 50, "text": "Subnet Mask", "key": "inetMask", "showIf": {"key": "inetConnected", "value": 1}},
+      {"type": "info", "height": 50, "text": "Gateway (IPv4)", "key": "inetGateway", "showIf": {"key": "inetConnected", "value": 1}},
+      {"type": "info", "height": 50, "text": "Primary DNS (IPv4)", "key": "inetDns1", "showIf": {"key": "inetConnected", "value": 1}},
+      {"type": "info", "height": 50, "text": "Secondary DNS (IPv4)", "key": "inetDns2", "showIf": {"key": "inetConnected", "value": 1}}
+     ]
+    },
+    {
+     "text": "Parental Controls",
+     "page": [
+      {
+       "type": "aside",
+       "text": "Parental controls let you set limits on how the system is used, allowing you to create a safe play environment for your child."
+      },
+      {"line": 1, "type": "button", "text": "Set Up Parental Controls", "action": "none"}
+     ]
+    },
+    {
+     "text": "Accessibility",
+     "page": [
+      {"line": 1, "type": "button", "text": "Change Display Colors", "action": "none"},
+      {"line": 2, "type": "button", "text": "Zoom", "action": "none"},
+      {"line": 1, "type": "button", "text": "Button Mapping", "action": "none"}
+     ]
+    },
+    {
+     "text": "Data Management",
+     "line": 1,
+     "page": [
+      {"type": "header", "text": "Software Data"},
+      {"line": 2, "type": "button", "text": "Manage Software", "action": "none"},
+      {"type": "header", "text": "Save Data"},
+      {"line": 1, "type": "button", "text": "Save Data Cloud", "action": "none"},
+      {"line": 2, "type": "button", "text": "Delete Save Data", "action": "none"},
+      {"line": 2, "type": "button", "text": "Transfer Your Save Data", "action": "none"},
+      {"type": "header", "text": "Album Data"},
+      {"line": 1, "type": "button", "text": "Manage Screenshots and Videos", "action": "none"},
+      {"type": "line"},
+      {"line": 2, "type": "button", "text": "Quick Delete", "action": "none"}
+     ]
+    },
+    {
+     "text": "Users",
+     "page": [
+      {"line": 2, "type": "button", "text": "Add User", "action": "addUser"},
+      {"line": 1, "type": "toggle", "text": "Skip User Selection", "key": "skipUserSelect"},
+      {"type": "aside", "text": "Reduces how often the user-selection screen appears."}
+     ]
+    },
+    {
+     "text": "Controllers & Accessories",
+     "page": [
+      {"line": 1, "type": "button", "text": "Change Grip/Order", "action": "applet:1"},
+      {"line": 1, "type": "button", "text": "Disconnect Controllers", "action": "none"},
+      {"line": 1, "type": "button", "text": "Calibrate Control Sticks", "action": "none"},
+      {"line": 2, "type": "button", "text": "Calibrate Motion Controls", "action": "none"},
+      {"line": 2, "type": "button", "text": "Test Input Devices", "action": "none"},
+      {"line": 1, "type": "button", "text": "Update Controllers", "action": "none"},
+      {"type": "line"},
+      {"line": 1, "type": "toggle", "text": "Controller Vibration", "key": "vibration"},
+      {"type": "aside", "text": "Turns vibration on in games that support rumble features."}
+     ]
+    },
+    {
+     "text": "Audio",
+     "line": 1,
+     "page": [{"type": "header", "text": "Audio Output"}, {"line": 1, "type": "button", "text": "Test Output", "action": "none"}]
+    },
+    {
+     "text": "Display",
+     "page": [
+      {"type": "header", "text": "TV"},
+      {
+       "line": 1, "type": "select",
+       "text": "TV Resolution",
+       "key": "tvResolution",
+       "options": [["Automatic", 0], ["1080p (Full HD)", 1], ["720p (HD)", 2]]
+      },
+      {
+       "line": 1, "type": "select",
+       "text": "RGB Range",
+       "key": "rgbRange",
+       "options": [["Automatic", 0], ["Full Range", 1], ["Limited Range", 2]]
+      },
+      {"line": 2, "type": "button", "text": "Adjust Screen Size", "action": "none"},
+      {"line": 1, "type": "toggle", "text": "Match TV Power State", "key": "tvPowerLink"},
+      {
+       "type": "aside",
+       "text": "Turns the TV on when you dock the console and switch to TV mode or when the system exits sleep mode while docked. Turning the TV off will put the system in sleep mode."
+      },
+      {"line": 2, "type": "toggle", "text": "Screen Burn-In Reduction", "key": "tvBurnIn"},
+      {"type": "aside", "text": "Reduces screen brightness after five minutes of inactivity."}
+     ]
+    },
+    {
+     "text": "Mii",
+     "page": [
+      {"type": "logo", "text": "You can create your own custom Mii and use it in compatible software."},
+      {"line": 1, "type": "button", "text": "Mii List", "action": "applet:2", "above": 32},
+      {"line": 2, "type": "button", "text": "Create New Mii", "action": "none"},
+      {"line": 1, "type": "button", "text": "QR Code", "action": "none", "above": 82},
+      {"type": "aside", "text": "You can turn your Mii into a QR code and share it with others."},
+      {"line": 1, "type": "button", "text": "Send/Receive Mii Characters", "action": "none"},
+      {"type": "aside", "text": "You can communicate wirelessly with local users to exchange Mii characters."}
+     ]
+    },
+    {
+     "text": "amiibo",
+     "page": [
+      {"type": "logo", "action": "amiibo", "text": "Edit or delete data saved to amiibo."},
+      {"line": 1, "type": "button", "text": "Enter Owner and Nickname", "action": "none", "above": 32},
+      {"line": 2, "type": "button", "text": "Delete Game Data", "action": "none"},
+      {"line": 2, "type": "button", "text": "Reset amiibo", "action": "none"}
+     ]
+    },
+    {
+     "text": "Themes",
+     "page": [
+      {"line": 1, "type": "radio", "text": "Basic Light", "key": "theme", "value": 0},
+      {"line": 2, "type": "radio", "text": "Basic Dark", "key": "theme", "value": 1}
+     ]
+    },
+    {
+     "text": "Notifications",
+     "page": [
+      {"line": 2, "type": "button", "text": "Friend Notifications", "action": "none"},
+      {"type": "button", "text": "Nintendo Switch Online Notifications", "action": "none"},
+      {"line": 2, "type": "button", "text": "Alarm Notifications", "action": "none"},
+      {"type": "aside", "text": "Alerts you when the date and time of your alarm arrives."},
+      {"line": 1, "type": "toggle", "text": "Notifications for Completed Downloads", "key": "notifyDownload"},
+      {"line": 1, "type": "toggle", "text": "Notification Sound", "key": "notifySound"}
+     ]
+    },
+    {
+     "text": "Sleep Mode",
+     "page": [
+      {
+       "line": 1, "type": "select",
+       "text": "Auto-Sleep (Playing on System Screen)",
+       "key": "sleepHandheld",
+       "options": [["1 min.", 0], ["3 mins.", 1], ["5 mins.", 2], ["10 mins.", 3], ["30 mins.", 4], ["Never", 5]]
+      },
+      {
+       "line": 2, "type": "select",
+       "text": "Auto-Sleep (Connected to TV)",
+       "key": "sleepTv",
+       "options": [["1 hr.", 0], ["2 hrs.", 1], ["3 hrs.", 2], ["6 hrs.", 3], ["12 hrs.", 4], ["Never", 5]]
+      },
+      {"type": "aside", "text": "If you increase the time or select Never, the system will use more energy."},
+      {"type": "toggle", "text": "Auto-Sleep (Playing Media Content)", "key": "sleepMedia"},
+      {"type": "aside", "text": "Lets auto-sleep interrupt media after the system has been idle for four hours."},
+      {"line": 1, "type": "toggle", "text": "Wake When AC Adapter Is Disconnected", "key": "wakeOnPower"},
+      {"type": "aside", "text": "Wakes the system from sleep mode when it's removed from the dock."}
+     ]
+    },
+    {
+     "text": "System",
+     "page": [
+      {"line": 1, "type": "button", "text": "System Update", "action": "none"},
+      {"type": "aside", "text": "Checks for updates to the system version. (Currently %s)", "key": "version"},
+      {"line": 1, "type": "button", "text": "Dock Update", "action": "none"},
+      {"type": "aside", "text": "Checks for updates to the Nintendo Switch dock firmware."},
+      {"line": 1, "type": "button", "text": "System Nickname", "action": "nickname", "value": "nickname"},
+      {"line": 1, "type": "toggle", "text": "Manually Unlock Screen After Sleep Mode", "key": "lockScreen", "above": 82},
+      {"type": "aside", "text": "Locks the system so that the same button needs to be pressed three times to exit sleep mode. The system won't lock while in TV mode, only when playing on the system's screen."},
+      {"type": "line", "above": 48},
+      {"line": 1, "type": "button", "text": "Language", "action": "none", "value": "language", "above": 24},
+      {"line": 2, "type": "button", "text": "Region", "action": "none", "value": "region"},
+      {"line": 2, "type": "button", "text": "Date and Time", "action": "doc:date"},
+      {"type": "aside", "text": "Controls the date and time on the system. (Currently %s. %s)", "key": "dateTime,timeZone"},
+      {"line": 1, "type": "toggle", "text": "System Battery (%)", "key": "batteryPercentage"},
+      {"line": 1, "type": "button", "text": "Serial Information", "action": "doc:serial", "above": 82},
+      {"line": 2, "type": "button", "text": "End-User License Agreement", "altText": "Important Information", "altIf": "regionEurope", "action": "doc:eula"},
+      {"line": 2, "type": "button", "text": "Intellectual Property Notices", "action": "legal:notices"},
+      {"line": 2, "type": "button", "text": "Wireless E-Label", "action": "doc:elabel"},
+      {"line": 1, "type": "toggle", "text": "Software Auto-Updates", "key": "autoUpdate", "above": 82},
+      {"line": 2, "type": "toggle", "text": "Share Error Information", "key": "errorReport"},
+      {"line": 1, "type": "button", "text": "Data-Clear Options", "action": "none", "above": 82}
+     ]
+    }
+   ]
+  },
+  {
+   "name": "S_Scroll",
+   "type": "content",
+   "documents": [
+    {"name": "date", "kind": "date", "title": "Date and Time", "width": 1000, "listWidth": 1280,
+   "page": {"in": [[0, 0, 0.125], [8, 1, 0]], "out": [[0, 1, -0.125], [8, 0, 0]]},
+   "subPage": {"in": [[0, 0, 0], [4, 0.24, 0.125], [8, 1, 0]], "out": [[0, 1, 0], [4, 0.24, -0.125], [8, 0, 0]]},
+   "shift": 10,
+   "switchFrames": 10,
+   "countUp": {"alpha": {"in": [[0, 0, 0], [1, 0, 0], [1, 0, 0.25], [5, 1, 0]], "out": [[0, 1, 0], [0, 1, -0.25], [4, 0, 0], [5, 0, 0]]},
+    "scale": {"in": [[0, 0.7, 0], [2, 0.7, 0], [2, 0.7, 0.15], [3, 0.85, 0.15], [3, 0.85, 0.111337], [5, 1, 0.010765], [5, 1, 0]], "out": [[0, 1, 0], [1, 0.96, -0.1], [3, 0.7, -0.13], [3, 0.7, 0], [5, 0.7, 0]]},
+    "shift": {"in": [[0, -46, 0], [1, -46, 0], [1, -46, 11.5], [5, 0, 0]], "out": [[0, 0, 0], [5, 46, 0]]}},
+   "countDown": {"alpha": {"in": [[0, 0, 0], [1, 0, 0], [1, 0, 0.25], [5, 1, 0]], "out": [[0, 1, 0], [0, 1, -0.25], [4, 0, 0], [5, 0, 0]]},
+    "scale": {"in": [[0, 0.7, 0], [2, 0.7, 0], [2, 0.7, 0.15], [3, 0.85, 0.15], [3, 0.85, 0.111337], [5, 1, 0.010765], [5, 1, 0]], "out": [[0, 1, 0], [1, 0.96, -0.1], [3, 0.7, -0.13], [3, 0.7, 0], [5, 0.7, 0]]},
+    "shift": {"in": [[0, 46, 0], [1, 46, 0], [1, 46, -11.5], [5, 0, 0]], "out": [[0, 0, 0], [0, 0, -11.5], [4, -46, 0], [5, -46, 0]]}},
+   "arrowFrames": 5, "arrowRepeatFrames": 8, "arrowLight": 0.14, "digitSize": 60, "zones": [
+      ["Africa/Casablanca", "Casablanca"],
+      ["Europe/London,Europe/Dublin,Europe/Lisbon", "London, Dublin, Lisbon"],
+      ["Atlantic/Reykjavik", "Reykjavík"],
+      ["Africa/Brazzaville,Africa/Algiers", "Brazzaville, Algiers"],
+      ["Africa/Windhoek,Africa/Johannesburg", "Windhoek, Johannesburg"],
+      ["Europe/Belgrade", "Belgrade"],
+      ["Europe/Berlin,Europe/Rome,Europe/Vienna,Europe/Zurich", "Berlin, Rome, Vienna, Zurich"],
+      ["Europe/Madrid,Europe/Paris,Europe/Amsterdam,Europe/Brussels", "Madrid, Paris, Amsterdam, Brussels"],
+      ["Europe/Sarajevo,Europe/Warsaw", "Sarajevo, Warsaw"],
+      ["Europe/Copenhagen,Europe/Stockholm,Europe/Oslo", "Copenhagen, Stockholm, Oslo"],
+      ["Africa/Cairo", "Cairo"],
+      ["Africa/Harare", "Harare"],
+      ["Asia/Amman", "Amman"],
+      ["Asia/Beirut", "Beirut"],
+      ["Asia/Jerusalem", "Jerusalem"],
+      ["Europe/Athens", "Athens"],
+      ["Europe/Istanbul", "Istanbul"],
+      ["Europe/Helsinki", "Helsinki"],
+      ["Africa/Nairobi", "Nairobi"],
+      ["Asia/Baghdad", "Baghdad"],
+      ["Asia/Kuwait", "Kuwait"],
+      ["Asia/Riyadh", "Riyadh"],
+      ["Europe/Minsk", "Minsk"],
+      ["Europe/Moscow", "Moscow"],
+      ["Asia/Tehran", "Tehran"],
+      ["Asia/Baku", "Baku"],
+      ["Asia/Dubai", "Abu Dhabi"],
+      ["Asia/Tbilisi", "Tbilisi"],
+      ["Asia/Yerevan", "Yerevan"],
+      ["Asia/Kabul", "Kabul"],
+      ["Asia/Karachi", "Karachi"],
+      ["Asia/Oral", "Oral"],
+      ["Asia/Yekaterinburg", "Yekaterinburg"],
+      ["Asia/Calcutta", "Kolkata"],
+      ["Asia/Colombo", "Colombo"],
+      ["Asia/Katmandu", "Kathmandu"],
+      ["Asia/Dhaka", "Dhaka"],
+      ["Asia/Almaty", "Almaty"],
+      ["Asia/Bangkok,Asia/Jakarta", "Bangkok, Jakarta"],
+      ["Asia/Krasnoyarsk", "Krasnoyarsk"],
+      ["Asia/Irkutsk", "Irkutsk"],
+      ["Asia/Kuala_Lumpur,Asia/Singapore,Asia/Manila", "Kuala Lumpur, Singapore, Manila"],
+      ["Asia/Shanghai,Asia/Hong_Kong", "Shanghai, Hong Kong"],
+      ["Asia/Taipei", "Taipei"],
+      ["Australia/Perth", "Perth"],
+      ["Asia/Seoul", "Seoul"],
+      ["Asia/Tokyo", "Tokyo"],
+      ["Asia/Yakutsk", "Yakutsk"],
+      ["Australia/Adelaide", "Adelaide"],
+      ["Australia/Darwin", "Darwin"],
+      ["Asia/Magadan", "Magadan"],
+      ["Asia/Vladivostok", "Vladivostok"],
+      ["Australia/Brisbane", "Brisbane"],
+      ["Australia/Hobart", "Hobart"],
+      ["Australia/Sydney,Australia/Melbourne", "Sydney, Melbourne"],
+      ["Pacific/Guam", "Guam"],
+      ["Pacific/Noumea", "Nouméa"],
+      ["Pacific/Auckland", "Auckland"],
+      ["Pacific/Fiji", "Fiji"],
+      ["Pacific/Majuro", "Majuro"],
+      ["Pacific/Tongatapu", "Tongatapu"],
+      ["Africa/Dakar", "Dakar"],
+      ["Atlantic/Azores", "Azores"],
+      ["Atlantic/Cape_Verde", "Cabo Verde"],
+      ["Atlantic/South_Georgia", "South Georgia"],
+      ["America/Buenos_Aires", "Buenos Aires"],
+      ["America/Godthab", "Nuuk"],
+      ["America/Montevideo", "Montevideo"],
+      ["America/Santiago", "Santiago"],
+      ["America/Recife", "Salvador"],
+      ["America/Sao_Paulo", "Brasília"],
+      ["America/St_Johns", "St. John's"],
+      ["America/Asuncion", "Asunción"],
+      ["America/Barbados", "Barbados"],
+      ["America/Halifax", "Halifax"],
+      ["America/Manaus", "Manaus"],
+      ["America/Caracas", "Caracas"],
+      ["America/Lima,America/Guayaquil,America/Rio_Branco", "Lima, Quito, Rio Branco"],
+      ["America/Bogota,America/Cancun", "Bogotá, Cancún"],
+      ["America/New_York,America/Toronto,America/Toronto", "New York, Montreal, Toronto"],
+      ["America/Chicago", "Chicago"],
+      ["America/Costa_Rica", "Costa Rica"],
+      ["America/Ojinaga", "Ojinaga"],
+      ["America/Mexico_City", "Mexico City"],
+      ["America/Regina", "Regina"],
+      ["America/Chihuahua", "Chihuahua"],
+      ["America/Denver", "Denver"],
+      ["America/Ciudad_Juarez", "Ciudad Juárez"],
+      ["America/Phoenix,America/Mazatlan", "Phoenix, Vancouver, Mazatlán"],
+      ["America/Los_Angeles,America/Vancouver", "Los Angeles"],
+      ["America/Tijuana", "Tijuana"],
+      ["America/Anchorage", "Anchorage"],
+      ["Pacific/Honolulu", "Honolulu"],
+      ["Pacific/Midway", "Midway"]
+    ]},
+    {"name": "netlist", "kind": "net", "title": "Internet Settings", "shift": 10, "page": {"in": [[0, 0, 0.125], [8, 1, 0]], "out": [[0, 1, -0.125], [8, 0, 0]]}},
+    {"name": "nettest", "kind": "nettest", "title": "Connection Test", "shift": 10, "page": {"in": [[0, 0, 0.125], [8, 1, 0]], "out": [[0, 1, -0.125], [8, 0, 0]]}},
+    {"name": "btpair", "kind": "btpair", "title": "Pair Bluetooth Audio Device", "searchingText": "Searching for Bluetooth audio devices...\nMake sure the device is ready to pair.", "selectText": "Select the Bluetooth audio device you want to use.", "width": 1000, "searchFrames": 1800, "turnFrames": 80, "shift": 10, "page": {"in": [[0, 0, 0.125], [8, 1, 0]], "out": [[0, 1, -0.125], [8, 0, 0]]}},
+    {"name": "serial", "kind": "list", "shift": 10, "page": {"in": [[0, 0, 0.125], [8, 1, 0]], "out": [[0, 1, -0.125], [8, 0, 0]]},
+      "title": "Serial Information", "width": 1280, "rowHeight": 112, "inset": 30,
+     "labelSize": 32, "captionSize": 25, "valueSize": 28, "rows": [
+      {"label": "System", "title": "Serial Number", "key": "serial", "missing": "Can't display", "absent": "Can't display"},
+      {"label": "Built-In System Battery", "title": "Lot Number", "key": "batteryLot", "shade": 1, "missing": "Can't display", "absent": "Can't display"},
+      {"label": "Joy-Con (L)", "title": "Serial Number", "key": "serialL", "missing": "Can't display"},
+      {"label": "Joy-Con (R)", "title": "Serial Number", "key": "serialR", "shade": 1, "missing": "Can't display"},
+      {"label": "Controller currently in use", "title": "Serial Number", "key": "serialPad", "missing": "Can't display", "absent": "Not connected"}
+     ]},
+    {"name": "eula", "kind": "text", "page": {"in": [[0, 0, 0], [4, 0.24, 0.125], [8, 1, 0]], "out": [[0, 1, 0], [4, 0.24, -0.125], [8, 0, 0]]},
+      "title": "End-User License Agreement", "titleKey": "eulaTitle", "key": "eula", "width": 1216, "size": 32},
+    {"name": "elabel", "kind": "image", "page": {"in": [[0, 0, 0], [4, 0.24, 0.125], [8, 1, 0]], "out": [[0, 1, 0], [4, 0.24, -0.125], [8, 0, 0]]},  "title": "Wireless E-Label", "key": "elabel"}
+   ],
+   "fades": ["window", "content"],
+   "x": 716,
+   "y": 128,
+   "w": 1000,
+   "h": 840,
+   "color": "FgMain",
+   "subColor": "FgSub",
+   "lineColor": "FgLine",
+   "focusColor": "BgSelect",
+   "accentColor": "FgAccent",
+   "plateColor": "BgPlate",
+   "invalidColor": "FgInvalid",
+   "help": {"h": 310, "gap": 64, "color0": "IllustWhite", "color1": "IllustSkin", "color2": "IllustHair", "color3": "IllustCloth", "color4": "IllustLine", "color5": "MiiEdge", "color6": "MiiFace", "color7": "AmiiboInk", "color8": "Amiibo0", "color9": "Amiibo1", "color10": "Amiibo2", "color11": "Amiibo3", "color12": "Amiibo4", "color13": "Amiibo5", "codeColor": "IllustCode"},
+   "logo": {"w": 206, "h": 114, "gap": 32},
+   "rowHeight": 128,
+   "textX": 36,
+   "rowSize": 40,
+   "textSize": 28,
+   "asideSize": 25,
+   "headerSize": 28,
+   "spacing": {"top": 64, "bottom": 64, "aside": 12, "afterAside": 48, "text": 32, "header": 72, "afterHeader": 16, "line": 24},
+   "asideInset": 12,
+   "headerHeight": 80,
+   "infoHeight": 90,
+   "indicator": {"x": 1878, "w": 6, "h": 820},
+   "slider": {"x": 124, "w": 864, "bar": 10, "knob": 48, "travel": 832, "height": 112, "iconX": 44, "trackColor": "FgPaleMain", "fillColor": "BgAccent", "knobColor": "SliderKnob", "rimColor": "FgLine"},
+   "toggle": {"w": 70, "h": 36, "knob": 34, "inset": 14, "onColor": "FgAccent", "offColor": "ToggleOff", "knobColor": "Knob"},
+   "scrollMargin": 64,
+   "sounds": {
+    "cursor": "Cmn_Btn_Cursor",
+    "cursorRepeat": "Cmn_Btn_Cursor_Repeat",
+    "decide": "Cmn_Btn_Decide",
+    "toggle": "Cmn_ToggleBtn_Decide",
+    "radio": "Cmn_RadioBtn_Check",
+    "slider": "Cmn_Slide_LR"
+   }
+  },
+  {
+   "name": "L_Delimiter",
+   "type": "navDelimiter",
+   "fades": ["window", "content"],
+   "x": 640,
+   "y": 129,
+   "w": 2,
+   "h": 839,
+   "color": "FgLine"
+  },
+  {"name": "L_HeaderCover", "type": "plate", "fades": ["window"], "x": 0, "y": 0, "w": 1920, "h": 128, "color": "Bg"},
+  {
+   "name": "L_FooterCover",
+   "type": "plate",
+   "fades": ["window"],
+   "x": 0,
+   "y": 968,
+   "w": 1920,
+   "h": 112,
+   "color": "Bg"
+  },
+  {
+   "name": "L_Header",
+   "type": "screenTitle",
+   "fades": ["window", "content"],
+   "x": 120,
+   "y": 76,
+   "size": 40,
+   "text": "System Settings",
+   "color": "FgMain"
+  },
+  {
+   "name": "L_HeaderLine",
+   "type": "line",
+   "fades": ["window", "content"],
+   "x": 72,
+   "y": 127,
+   "w": 1776,
+   "color": "FgLine"
+  },
+  {"name": "L_FooterLine", "type": "line", "fades": ["footerLine"], "x": 72, "y": 968, "w": 1776, "color": "FgLine"},
+  {
+   "name": "L_CtrlIndicator",
+   "type": "playerLights",
+   "fades": ["footer"],
+   "x": 81,
+   "y": 1020,
+   "onColor": "IndicatorOn",
+   "glowColor": "IndicatorOnGlow",
+   "offColor": "IndicatorOff"
+  },
+  {"name": "L_FooterCtrl", "type": "controller", "fades": ["footer"], "x": 132, "y": 1020, "color": "FgMain"},
+  {
+   "name": "L_Footer",
+   "type": "hints",
+   "fades": ["footer"],
+   "x": 1823,
+   "y": 1020,
+   "color": "FgMain",
+   "text": {"ok": "OK", "view": "View Password", "search": "Search Again", "back": "Back"}
+  },
+  {
+   "name": "L_Popup",
+   "type": "popup",
+   "w": 560,
+   "rowHeight": 94,
+   "textSize": 40,
+   "maxHeight": 822,
+   "top": 108,
+   "bottom": 956,
+   "rightOutset": 6,
+   "menuGap": 14,
+   "menuMiddle": 532,
+   "textX": 32,
+   "color": "FgMain",
+   "subColor": "FgSub",
+   "plateColor": "BgDialogPlate",
+   "focusColor": "BgSelect",
+   "lineColor": "FgLine",
+   "accentColor": "FgAccent",
+   "maskColor": "ShadowBlack",
+   "alpha": "AlphaLevelOut01"
+  },
+  {"name": "SetFader", "type": "fader", "color": "Bg"}
+ ]
+}

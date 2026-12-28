@@ -97,7 +97,7 @@ void AddWebArg(WebCommonTLVStorage &storage, size_t &end, WebArgType type, const
 }
 
 /* The arguments qlaunch 20 gives. libnx sets those of older systems, with another start screen. */
-void SetLegalArgs(WebCommonTLVStorage &storage, u64 tid, const char *path)
+void SetDocumentArgs(WebCommonTLVStorage &storage, u32 kind, WebArgType idType, u64 id, const char *path)
 {
     memset(&storage, 0, sizeof(storage));
     WebArgHeader header{};
@@ -107,9 +107,8 @@ void SetLegalArgs(WebCommonTLVStorage &storage, u64 tid, const char *path)
 
     const u32 stick = WebLeftStickMode_Cursor;
     AddWebArg(storage, end, WebArgType_LeftStickMode, &stick, sizeof(stick));
-    const u32 kind = WebDocumentKind_ApplicationLegalInformation;
     AddWebArg(storage, end, WebArgType_DocumentKind, &kind, sizeof(kind));
-    AddWebArg(storage, end, WebArgType_ApplicationId, &tid, sizeof(tid));
+    AddWebArg(storage, end, idType, &id, sizeof(id));
 
     static char document[0xC00];
     memset(document, 0, sizeof(document));
@@ -288,11 +287,41 @@ Result OpenLegalPage(u64 tid, LegalPage which)
         return rc;
     }
     if (hosversionAtLeast(20, 0, 0))
-        SetLegalArgs(config.arg, tid, path);
+        SetDocumentArgs(config.arg, WebDocumentKind_ApplicationLegalInformation, WebArgType_ApplicationId, tid, path);
 
     logging::LogLine("[la] opening %s of %016llX", path, (unsigned long long)tid);
     rc = Start(config.appletid, (s32)config.version, &config.arg, sizeof(config.arg));
     g_fromOptions = R_SUCCEEDED(rc);
+    return rc;
+}
+
+Result OpenSystemNotices()
+{
+    constexpr u64 kData = 0x0100000000000804ull;
+    char path[0x40] = "legallines.htdocs/index.html";
+    SetSysProductModel model = SetSysProductModel_Invalid;
+    if (R_SUCCEEDED(setsysInitialize())) {
+        setsysGetProductModel(&model);
+        setsysExit();
+    }
+    if (model == SetSysProductModel_Hoag)
+        strcat(path, "?no_hdmi=1"); /* as qlaunch: the Lite has no HDMI to name */
+
+    static WebCommonConfig config;
+    Result rc = webOfflineCreate(&config, WebDocumentKind_SystemDataPage, kData, path);
+    if (R_FAILED(rc)) {
+        logging::LogLine("[la] notices rc=0x%X", rc);
+        return rc;
+    }
+    if (hosversionAtLeast(20, 0, 0)) {
+        SetDocumentArgs(config.arg, WebDocumentKind_SystemDataPage, WebArgType_SystemDataId, kData, path);
+    } else {
+        webConfigSetLeftStickMode(&config, WebLeftStickMode_Cursor);
+        webConfigSetBootFooterButtonVisible(&config, WebFooterButtonId_Type1, false);
+    }
+
+    rc = Start(config.appletid, (s32)config.version, &config.arg, sizeof(config.arg));
+    g_fromOptions = false;
     return rc;
 }
 

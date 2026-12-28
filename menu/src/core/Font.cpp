@@ -27,6 +27,25 @@ namespace Font {
         bool ok;
     };
 
+    /* Everything the baked atlases do not hold (kanji, kana, Hangul, ...) is drawn from the
+       system's shared fonts, one glyph at a time, into cells of the second atlas. They are
+       rasterised at their size on screen, with the size meaning the em, as stock text does. */
+    constexpr int kCacheW = 1024, kCacheH = 512, kCell = 40;
+    constexpr int kCellsPerRow = kCacheW / kCell, kCells = kCellsPerRow * (kCacheH / kCell);
+    constexpr int kMaxSharedPx = kCell - 4;
+    constexpr PlSharedFontType kSharedFonts[] = {
+        PlSharedFontType_Standard, PlSharedFontType_ChineseSimplified, PlSharedFontType_ExtChineseSimplified,
+        PlSharedFontType_ChineseTraditional, PlSharedFontType_KO, PlSharedFontType_NintendoExt,
+    };
+    constexpr int kSharedCount = (int)(sizeof(kSharedFonts) / sizeof(kSharedFonts[0]));
+
+    struct Cached {
+        unsigned cp;
+        unsigned short px; /* 0: the cell is free */
+        short ox, oy, w, h;
+        unsigned frame;    /* last drawn */
+    };
+
     /// @brief All mutable font atlas state, single global.
     struct FontState {
         Atlas atlases[3];
@@ -37,6 +56,11 @@ namespace Font {
         unsigned iconSize;
         uint8_t *latinOwned;
         uint8_t *iconOwned;
+        stbtt_fontinfo shared[kSharedCount];
+        int sharedCount;
+        bool plOpen;
+        Cached cells[kCells];
+        unsigned frame;
     };
 
     static FontState s_state = {};
@@ -125,12 +149,154 @@ namespace Font {
             return false;
         }
 
+        /// @brief Open the system's fonts and make the empty glyph cache. Without them such text stays '?'.
+        static void InitShared()
+        {
+            memset(s_state.cells, 0, sizeof(s_state.cells));
+            s_state.sharedCount = 0;
+            s_state.plOpen = R_SUCCEEDED(plInitialize(PlServiceType_User));
+            for (int i = 0; s_state.plOpen && i < kSharedCount; i++) {
+                PlFontData font = {};
+                if (R_FAILED(plGetSharedFontByType(&font, kSharedFonts[i])) || !font.address) {
+                    continue;
+                }
+                const unsigned char *data = (const unsigned char *)font.address;
+                if (stbtt_InitFont(&s_state.shared[s_state.sharedCount], data, stbtt_GetFontOffsetForIndex(data, 0))) {
+                    s_state.sharedCount++;
+                }
+            }
+            uint8_t *empty = s_state.sharedCount ? (uint8_t *)calloc(kCacheW, kCacheH) : nullptr;
+            Atlas &a = s_state.atlases[1];
+            a.w = kCacheW;
+            a.h = kCacheH;
+            a.ok = empty && Gfx::TexUpload(a.slot, empty, kCacheW, kCacheH, Gfx::TexFormat::R8);
+            free(empty);
+            Log::Line("[menu] system fonts: %d, glyph cache %s", s_state.sharedCount, a.ok ? "ready" : "unavailable");
+        }
+
+        /// @brief The first system font with a character, or null.
+        static const stbtt_fontinfo *SharedWith(unsigned cp, int *glyph)
+        {
+            for (int i = 0; i < s_state.sharedCount; i++) {
+                *glyph = stbtt_FindGlyphIndex(&s_state.shared[i], (int)cp);
+                if (*glyph) {
+                    return &s_state.shared[i];
+                }
+            }
+            return nullptr;
+        }
+
+        /// @brief The cell of a character, rasterised now if needed.
+        /// @return Null when every cell is in use this frame.
+        static const Cached *CellOf(const stbtt_fontinfo *font, int glyph, unsigned cp, int px, int *index)
+        {
+            int free_ = -1;
+            for (int i = 0; i < kCells; i++) {
+                Cached &c = s_state.cells[i];
+                if (c.px == px && c.cp == cp) {
+                    c.frame = s_state.frame;
+                    *index = i;
+                    return &c;
+                }
+                if (c.px == 0 ? free_ < 0 || s_state.cells[free_].px != 0
+                              : c.frame != s_state.frame && (free_ < 0 || (s_state.cells[free_].px != 0
+                                                                           && c.frame < s_state.cells[free_].frame))) {
+                    free_ = i;
+                }
+            }
+            if (free_ < 0) {
+                return nullptr;
+            }
+            const float scale = stbtt_ScaleForMappingEmToPixels(font, (float)px);
+            int x0, y0, x1, y1;
+            stbtt_GetGlyphBitmapBox(font, glyph, scale, scale, &x0, &y0, &x1, &y1);
+            uint8_t pixels[kCell * kCell] = {};
+            const int w = x1 - x0 < kCell - 1 ? x1 - x0 : kCell - 1, h = y1 - y0 < kCell - 1 ? y1 - y0 : kCell - 1;
+            if (w > 0 && h > 0) {
+                stbtt_MakeGlyphBitmap(font, pixels, w, h, kCell, scale, scale, glyph);
+            }
+            const int cx = free_ % kCellsPerRow * kCell, cy = free_ / kCellsPerRow * kCell;
+            if (!Gfx::TexUpdate(s_state.atlases[1].slot, cx, cy, kCell, kCell, pixels)) {
+                return nullptr;
+            }
+            Cached &c = s_state.cells[free_];
+            c = { cp, (unsigned short)px, (short)x0, (short)y0, (short)(w > 0 ? w : 0), (short)(h > 0 ? h : 0),
+                  s_state.frame };
+            *index = free_;
+            return &c;
+        }
+
+        /// @brief Queue one quad, cut to the columns between clipL and clipR.
+        static void Quad(int buf, float x0, float y0, float x1, float y1, float s0, float t0, float s1, float t1,
+                         float r, float g, float b, float a, float clipL, float clipR)
+        {
+            if (x1 <= x0 || y1 <= y0 || x1 <= clipL || x0 >= clipR) {
+                return;
+            }
+            const float perUnit = (s1 - s0) / (x1 - x0);
+            if (x0 < clipL) {
+                s0 += (clipL - x0) * perUnit;
+                x0 = clipL;
+            }
+            if (x1 > clipR) {
+                s1 -= (x1 - clipR) * perUnit;
+                x1 = clipR;
+            }
+            Gfx::PushText(buf, x0, y0, x1, y1, s0, t0, s1, t1, r, g, b, a);
+        }
+
+        /// @brief Draw or measure a character of the system fonts.
+        /// @return Its advance.
+        static float SharedGlyph(unsigned cp, float pen, float y, float px, bool dry,
+                                 float r, float g, float b, float alpha, float clipL, float clipR)
+        {
+            int glyph = 0;
+            const stbtt_fontinfo *font = SharedWith(cp, &glyph);
+            if (!font) {
+                font = SharedWith('?', &glyph);
+            }
+            const float unit = Gfx::SC(1.0f); /* framebuffer pixels per design unit */
+            if (!font || unit <= 0.0f) {
+                return 0.0f;
+            }
+            int advance = 0, bearing = 0;
+            stbtt_GetGlyphHMetrics(font, glyph, &advance, &bearing);
+            const float width = (float)advance * stbtt_ScaleForMappingEmToPixels(font, px);
+            int fbPx = (int)(px * unit + 0.5f);
+            fbPx = fbPx > kMaxSharedPx ? kMaxSharedPx : fbPx;
+            if (dry || fbPx < 1 || !s_state.atlases[1].ok) {
+                return width;
+            }
+            int index = 0;
+            const Cached *c = CellOf(font, glyph, cp, fbPx, &index);
+            if (c && c->w && c->h) {
+                /* On whole framebuffer pixels, one texel to each. */
+                const float left = (float)(int)(Gfx::X(pen) + 0.5f) + c->ox, top = (float)(int)(Gfx::Y(y) + 0.5f) + c->oy;
+                const float x0 = (left - Gfx::X(0.0f)) / unit, y0 = (top - Gfx::Y(0.0f)) / unit;
+                const float u = (float)(index % kCellsPerRow * kCell), v = (float)(index / kCellsPerRow * kCell);
+                Quad(1, x0, y0, x0 + c->w / unit, y0 + c->h / unit, u / kCacheW, v / kCacheH, (u + c->w) / kCacheW,
+                     (v + c->h) / kCacheH, r, g, b, alpha, clipL, clipR);
+            }
+            return width;
+        }
+
+        void NewFrame()
+        {
+            s_state.frame++;
+        }
+
         /// @brief Shut down font rendering.
         void Shutdown()
         {
             if (!s_state.isInitialized)
                 return;
             s_state.isInitialized = false;
+
+            if (s_state.plOpen) {
+                plExit();
+                s_state.plOpen = false;
+            }
+            s_state.sharedCount = 0;
 
             /* TODO: Dynamically load the atlases? */
             for (int i = 0; i < 3; i++) {
@@ -182,8 +348,8 @@ namespace Font {
             s_state.atlases[0].w = 0;
             s_state.atlases[0].h = 0;
 
-            s_state.atlases[1].first = 0x3040;
-            s_state.atlases[1].count = 192;
+            s_state.atlases[1].first = 0;
+            s_state.atlases[1].count = 0;
             s_state.atlases[1].slot = Gfx::TexAlloc();
             s_state.atlases[1].ok = false;
             s_state.atlases[1].w = 0;
@@ -227,10 +393,7 @@ namespace Font {
             }
             Log::Line("[menu] Latin atlas: %dx%d @ %.0fpx", s_state.atlases[0].w, s_state.atlases[0].h, s_state.atlases[0].px);
 
-            if (BakeAndUpload(&s_state.atlases[1], s_state.latinData, big, 4,
-                              textSizes, (int)(sizeof(textSizes) / sizeof(textSizes[0])))) {
-                Log::Line("[menu] Kana atlas: %dx%d @ %.0fpx", s_state.atlases[1].w, s_state.atlases[1].h, s_state.atlases[1].px);
-            }
+            InitShared();
 
             if (!BakeAndUpload(&s_state.atlases[2], s_state.iconData, sml, 3,
                                iconSizes, (int)(sizeof(iconSizes) / sizeof(iconSizes[0])))) {
@@ -290,20 +453,6 @@ namespace Font {
         return cp;
     }
 
-        /// @brief Pick the atlas covering a codepoint.
-        /// @param cp Unicode codepoint.
-        /// @return Atlas pointer, or null when unavailable.
-        static Atlas *Pick(unsigned cp)
-    {
-        if (cp >= 0xE000u && cp < 0xE200u && s_state.atlases[2].ok)
-            return &s_state.atlases[2];
-        if (cp >= 0x3040u && cp < 0x3100u && s_state.atlases[1].ok)
-            return &s_state.atlases[1];
-        if (s_state.atlases[0].ok)
-            return &s_state.atlases[0];
-        return 0;
-    }
-
         /// @brief Walk a string, optionally emitting text quads.
         /// @param s UTF-8 text.
         /// @param x Start X.
@@ -314,49 +463,40 @@ namespace Font {
         /// @param g Green 0-1.
         /// @param b Blue 0-1.
         /// @param a Alpha 0-1.
+        /// @param clipL Nothing is drawn left of this.
+        /// @param clipR Nor right of this.
         /// @return End pen position.
         static float Pen(const char *s, float x, float y, float px, bool dry,
-                        float r, float g, float b, float alpha)
+                        float r, float g, float b, float alpha, float clipL = -4096.0f, float clipR = 4096.0f)
     {
         if (!s || !s_state.isInitialized)
             return x;
         float pen = x;
         while (*s) {
-            unsigned cp = Next(&s);
-            Atlas *a = Pick(cp);
-            if (!a)
-                return pen;
-            if (a != &s_state.atlases[0] &&
-                (cp < (unsigned)a->first ||
-                cp >= (unsigned)(a->first + a->count))) {
-                a = &s_state.atlases[0];
-                cp = 63u;
-            }
-
-            if (a == &s_state.atlases[0] && (cp < 32u || cp > 255u))
-                cp = 63u;
-            if (cp < (unsigned)a->first ||
-                cp >= (unsigned)(a->first + a->count))
-                continue;
-            float scale = px / a->px;
+            const unsigned cp = Next(&s);
             if (pen > 1920.0f - 16.0f)
                 break;
-            float before = pen;
+            const int buf = cp >= 0xE000u && cp < 0xE200u ? kFontBufIcon : kFontBufLatin;
+            const Atlas &a = s_state.atlases[buf];
+            const bool baked = a.ok && cp >= (unsigned)a.first && cp < (unsigned)(a.first + a.count);
+            if (!baked) {
+                if (cp >= 32u)
+                    pen += SharedGlyph(cp, pen, y, px, dry, r, g, b, alpha, clipL, clipR);
+                continue;
+            }
+            const float scale = px / a.px;
+            const float before = pen;
             float xpos = pen;
             float ypos = y;
-            int buf = (int)(a - s_state.atlases); /* text buffer, not texture slot */
             stbtt_aligned_quad q;
-            stbtt_GetBakedQuad(a->g, a->w, a->h,
-                            (int)(cp - (unsigned)a->first), &xpos, &ypos,
-                            &q, 1);
-            float x0 = before + (q.x0 - before) * scale;
-            float x1 = before + (q.x1 - before) * scale;
-            float y0 = y + (q.y0 - y) * scale;
-            float y1 = y + (q.y1 - y) * scale;
+            stbtt_GetBakedQuad(a.g, a.w, a.h, (int)(cp - (unsigned)a.first), &xpos, &ypos, &q, 1);
+            const float x0 = before + (q.x0 - before) * scale;
+            const float x1 = before + (q.x1 - before) * scale;
+            const float y0 = y + (q.y0 - y) * scale;
+            const float y1 = y + (q.y1 - y) * scale;
             pen = before + (xpos - before) * scale;
-            if (!dry && x1 > x0 && y1 > y0)
-                Gfx::PushText(buf, x0, y0, x1, y1, q.s0, q.t0, q.s1, q.t1,
-                            r, g, b, alpha);
+            if (!dry)
+                Quad(buf, x0, y0, x1, y1, q.s0, q.t0, q.s1, q.t1, r, g, b, alpha, clipL, clipR);
         }
         return pen;
     }
@@ -375,6 +515,12 @@ namespace Font {
                 float r, float g, float b, float a)
     {
         return Pen(s, x, y, px, false, r, g, b, a);
+    }
+
+        float DrawClipped(const char *s, float x, float y, float px,
+                float r, float g, float b, float a, float clipL, float clipR)
+    {
+        return Pen(s, x, y, px, false, r, g, b, a, clipL, clipR);
     }
 
         /// @brief Measure a string without drawing.

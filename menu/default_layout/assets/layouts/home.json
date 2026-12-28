@@ -58,6 +58,12 @@
  "sounds": {"invalid": "Cmn_Btn_Decide_Invalid", "touch": "Cmn_Btn_Touch", "limit": "Cmn_Btn_Cursor_Limit"},
 
  "animations": {
+  "gear": {
+   "zoom": [[0, 1, 0.0737147], [7, 1.36, 0.00887747], [20, 1.4, 0]],
+   "angle": [[0, 0, 0], [5, 45, 9], [5, 45, 0], [8, 20, -8.3333], [8, 20, 0], [20, 0, 0]],
+   "ring": [[0, 26, 0], [3, 26, 0], [8, 40, 0]],
+   "flash": [[0, 0, 0], [2, 0.25, 0], [20, 0, 0]]
+  },
   "download": {"in": [[0, 0, 0.166667], [6, 1, 0]], "out": [[0, 1, -0.166667], [6, 0, 0]]},
   "delete": {"opacity": [[0, 1, -0.166667], [6, 0, 0]], "scale": [[0, 1, -0.0333333], [6, 0.8, 0]]},
   "press": {"scale": [[0, 1, 0], [1, 0.97, -0.01], [2, 0.97, 0.01], [8, 1, 0]],
@@ -129,7 +135,7 @@
    "label": "Virtual Game Cards", "labelY": -99, "action": "none",
    "sounds": {"cursor": "Home_AppletBtn_Cursor_Gray", "decide": "Home_AppletBtn_Decide_Vgc"}},
   {"name": "L_BtnSet", "type": "button", "x": 1395, "y": 840, "icon": "Set", "color": "FgSet",
-   "label": "System Settings", "labelY": -99, "action": "none",
+   "label": "System Settings", "labelY": -99, "action": "settings", "spin": true,
    "sounds": {"cursor": "Home_AppletBtn_Cursor_Gray", "decide": "Home_AppletBtn_Decide_Set"}},
   {"name": "L_BtnSleep", "type": "button", "x": 1517, "y": 840, "icon": "Sleep", "color": "FgSleep",
    "label": "Sleep Mode", "labelY": -99, "action": "sleep",

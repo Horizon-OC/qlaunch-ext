@@ -3,6 +3,7 @@
 /* Pain... and suffering.           */
 
 #include "sysinfo.hpp"
+#include "settings.hpp"
 #include <shared/logging.hpp>
 
 namespace sysinfo {
@@ -141,12 +142,10 @@ namespace sysinfo {
     }
 
 
-    /* Airplane mode could be enabled even if BT is disabled, so we may have to check for that in future? */
+    /* As stock: on whenever not all radios are. */
     int AirplaneMode() {
-        bool enabled = true;
-        if (R_FAILED(nifmIsWirelessCommunicationEnabled(&enabled)))
-            return -1;
-        return enabled ? 0 : 1;
+        int on = 0;
+        return settings::Get("airplane", &on) ? on : -1;
     }
 
     int ConnectionType() {

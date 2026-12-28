@@ -13,6 +13,7 @@
 #include "app.hpp"
 #include "la.hpp"
 #include "messages.hpp"
+#include "ntp.hpp"
 #include "plugins.hpp"
 #include "sys.hpp"
 #include "titles.hpp"
@@ -83,6 +84,7 @@ static void *ArenaAlloc(size_t n, size_t align)
     mutexLock(&s_arenaLock);
     p = arena::Alloc(n, align); /* another thread may have grown the heap meanwhile */
     mutexUnlock(&s_arenaLock);
+    const size_t before = g_heapSize;
     /* Ask for some spare room first, then for just enough. */
     for (size_t spare = kHeapSpare; !p; spare = 0) {
         size_t target = g_heapSize + n + align + arena::kMinBlock * 2 + spare;
@@ -95,7 +97,12 @@ static void *ArenaAlloc(size_t n, size_t align)
         if (spare == 0)
             break;
     }
+    const size_t after = g_heapSize;
     rmutexUnlock(&s_resizeLock);
+    /* Above the floor, applets such as the browser no longer fit until the heap is
+       released, so say what pushed it there. Not while locked: logging may allocate. */
+    if (after > before && after > kHeapFloor)
+        logging::LogLine("[heap] grew to %zu MB for a %zu KB allocation", after >> 20, n >> 10);
     return p; /* still null: hard OOM, caller falls back on malloc's heap */
 }
 
@@ -241,12 +248,6 @@ static unsigned heap_release_arena(FILE *also)
         if (highest > s_arenaStart)
             highestKb = (size_t)(highest - s_arenaStart) >> 10;
     }
-    /* If the entire arena is free, reset it fast (avoids stale free-list state). */
-    if (top == s_arenaStart) {
-        arena::g_free = nullptr;
-        s_arenaEnd = s_arenaStart;
-        top = s_arenaEnd;
-    }
     char *targetEnd = fake_heap_start + (((size_t)(top - fake_heap_start) + 0x1FFFFFu) & ~(size_t)0x1FFFFFu);
     if (targetEnd < fake_heap_start + kHeapFloor)
         targetEnd = fake_heap_start + kHeapFloor;
@@ -270,11 +271,13 @@ static unsigned heap_release_arena(FILE *also)
     } else if (s_arenaEnd == s_arenaStart) {
         arena::g_free = nullptr;
     }
+    const size_t inUseKb = ((size_t)(s_arenaEnd - s_arenaStart) - arena::FreeBytes()) >> 10;
     mutexUnlock(&s_arenaLock);
     const unsigned sizeMb = (unsigned)(g_heapSize >> 20);
     rmutexUnlock(&s_resizeLock);
     /* Not while locked: logging may allocate. */
-    logging::LogLine("[heap] released to %u MB, highest live block ends at +%zu KB", sizeMb, highestKb);
+    logging::LogLine("[heap] released to %u MB, %zu KB in use, highest live block ends at +%zu KB",
+                     sizeMb, inUseKb, highestKb);
     return sizeMb;
 }
 
@@ -696,7 +699,6 @@ enum BootStage {
     BootStage_Plugins,
     BootStage_Neko,
     BootStage_Sdl,
-    BootStage_Ffmpeg,
     BootStage_Menu,
     BootStage_Syms,
     BootStage_OnBoot,
@@ -787,17 +789,6 @@ static Result boot_step(void)
                 if (!g_sdl)
                     return boot_fail(MAKERESULT(Module_Libnx, LibnxError_NotFound));
             }
-            g_bootStage = BootStage_Ffmpeg;
-            break;
-        case BootStage_Ffmpeg:
-            dlink_set_library_dir(NULL);
-            if (!g_ffmpeg) {
-                g_ffmpeg = dlopen("ffmpeg", RTLD_GLOBAL);
-                logging::LogLine("[qlaunch-ext] opening ffmpeg at %p (dlerr=%s)", g_ffmpeg,
-                                 g_ffmpeg ? "NONE" : dlerror());
-                if (!g_ffmpeg)
-                    return boot_fail(MAKERESULT(Module_Libnx, LibnxError_NotFound));
-            }
             g_bootStage = BootStage_Menu;
             break;
         case BootStage_Menu: {
@@ -808,6 +799,14 @@ static Result boot_step(void)
             char menuPath[256];
             resolve_menu_path(menuPath, sizeof(menuPath));
             g_menu = dlopen(menuPath, RTLD_LOCAL);
+            /* FFmpeg costs about 20 MB of the heap and the stock menu does not use it,
+               so it is only opened for a menu that fails to link without it. */
+            if (!g_menu && !g_ffmpeg) {
+                logging::LogLine("[qlaunch-ext] menu failed (%s), retrying with ffmpeg", dlerror());
+                g_ffmpeg = dlopen("ffmpeg", RTLD_GLOBAL);
+                if (g_ffmpeg)
+                    g_menu = dlopen(menuPath, RTLD_LOCAL);
+            }
             logging::LogLine("[qlaunch-ext] opening menu '%s' at %p (dlerr=%s)", menuPath, g_menu,
                              g_menu ? "NONE" : dlerror());
             if (!g_menu)
@@ -837,6 +836,7 @@ static Result boot_step(void)
                 return boot_fail(MAKERESULT(Module_Libnx, LibnxError_BadGfxInit));
             g_bootStage = BootStage_Done;
             logging::LogLine("[qlaunch-ext] started menu");
+            ntp::Request();
             break;
         }
         default:
@@ -865,7 +865,10 @@ extern "C" void __appInit(void)
     nssuInitialize();
     avmInitialize();
     psmInitialize();
-    nifmInitialize(NifmServiceType_System);
+    /* Held until exit, and libnx shares the one session: whatever level it has here is the level every
+       later nifmInitialize() gets. Saving a network profile needs Admin. */
+    if (R_FAILED(nifmInitialize(NifmServiceType_Admin)))
+        nifmInitialize(NifmServiceType_System);
     lblInitialize();
     hidInitialize();
     Result mnt = fsdevMountSdmc();
@@ -1063,7 +1066,11 @@ static void pump_applet_messages(void)
             do_sleep("ae");
             break;
         case AppletMessage::FinishedSleepSequence:
-            appletRequestToGetForeground();
+            ntp::Request();
+            if (app::IsActive() && app::HasForeground())
+                do_home("wake");
+            else
+                appletRequestToGetForeground();
             if (g_booted)
                 g_menuRefreshPending = true;
             break;

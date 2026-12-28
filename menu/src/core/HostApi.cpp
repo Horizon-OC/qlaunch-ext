@@ -93,6 +93,12 @@ namespace HostApi {
             return Font::Draw(text, positionX, baselineY, pixelSize, red, green, blue, alpha);
         }
 
+        float FontDrawClippedThunk(const char *text, float positionX, float baselineY, float pixelSize,
+                            float red, float green, float blue, float alpha, float clipL, float clipR)
+        {
+            return Font::DrawClipped(text, positionX, baselineY, pixelSize, red, green, blue, alpha, clipL, clipR);
+        }
+
         float FontMeasureThunk(const char *text, float pixelSize)
         {
             return Font::Measure(text, pixelSize);
@@ -375,45 +381,6 @@ namespace HostApi {
             return qext_arena_size();
         }
 
-        unsigned QextSetsysGetColorSetThunk(ColorSetId *out) { return (unsigned)qext_setsys_get_color_set(out); }
-        unsigned QextSetsysSetColorSetThunk(ColorSetId id) { return (unsigned)qext_setsys_set_color_set(id); }
-        unsigned QextSetsysGetLockScreenThunk(int *out) { return (unsigned)qext_setsys_get_lock_screen(out); }
-        unsigned QextSetsysSetLockScreenThunk(int on) { return (unsigned)qext_setsys_set_lock_screen(on); }
-        unsigned QextSetsysGetBacklightThunk(SetSysBacklightSettings *out) { return (unsigned)qext_setsys_get_backlight(out); }
-        unsigned QextSetsysSetBacklightThunk(const SetSysBacklightSettings *in) { return (unsigned)qext_setsys_set_backlight(in); }
-        unsigned QextSetsysGetTvThunk(SetSysTvSettings *out) { return (unsigned)qext_setsys_get_tv(out); }
-        unsigned QextSetsysSetTvThunk(const SetSysTvSettings *in) { return (unsigned)qext_setsys_set_tv(in); }
-        unsigned QextSetsysGetAudioVolumeThunk(int device, SetSysAudioVolume *out)
-        {
-            return (unsigned)qext_setsys_get_audio_volume(device, out);
-        }
-        unsigned QextSetsysSetAudioVolumeThunk(int device, const SetSysAudioVolume *in)
-        {
-            return (unsigned)qext_setsys_set_audio_volume(device, in);
-        }
-        unsigned QextSetsysGetNotificationsThunk(SetSysNotificationSettings *out)
-        {
-            return (unsigned)qext_setsys_get_notifications(out);
-        }
-        unsigned QextSetsysSetNotificationsThunk(const SetSysNotificationSettings *in)
-        {
-            return (unsigned)qext_setsys_set_notifications(in);
-        }
-        unsigned QextSetsysGetPrimaryAlbumStorageThunk(int *out)
-        {
-            return (unsigned)qext_setsys_get_primary_album_storage(out);
-        }
-        unsigned QextSetsysSetPrimaryAlbumStorageThunk(int storage)
-        {
-            return (unsigned)qext_setsys_set_primary_album_storage(storage);
-        }
-        unsigned QextSetsysGetVibrationVolumeThunk(float *out) { return (unsigned)qext_setsys_get_vibration_volume(out); }
-        unsigned QextSetsysSetVibrationVolumeThunk(float volume) { return (unsigned)qext_setsys_set_vibration_volume(volume); }
-        unsigned QextSetsysGetSettingsItemThunk(const char *name, const char *key, void *out,
-                                                unsigned long cap, unsigned long long *sizeOut)
-        {
-            return (unsigned)qext_setsys_get_settings_item(name, key, out, (size_t)cap, (u64 *)sizeOut);
-        }
         int QextWifiEnabledThunk(void) { return qext_wifi_enabled(); }
         unsigned QextWifiSetEnabledThunk(int on) { return (unsigned)qext_wifi_set_enabled(on); }
         int QextWifiConnectStartThunk(const char *ssid, const char *passphrase)
@@ -508,6 +475,22 @@ namespace HostApi {
             qext_user_create();
             Avatars::Refresh();
         }
+        int SettingGetThunk(const char *key, int *out) { return qext_setting_get(key, out); }
+        /// @brief Reread light or dark after a write, so the screen follows at once.
+        void FollowTheme()
+        {
+            if (Theme::Refresh()) {
+                Icons::ResetHud(); /* loaded for the other theme */
+            }
+        }
+        int SettingSetThunk(const char *key, int value)
+        {
+            const int ok = qext_setting_set(key, value);
+            FollowTheme();
+            return ok;
+        }
+        int SettingTextThunk(const char *key, char *out, unsigned cap) { return qext_setting_text(key, out, cap); }
+        int SettingSetTextThunk(const char *key, const char *value) { return qext_setting_set_text(key, value); }
         int PlayerCountThunk(void) { return Avatars::PlayerCount(); }
         int PlayerSlotThunk(int playerIndex) { return Avatars::PlayerSlot(playerIndex); }
         int GamePictureThunk(void) { return App::Picture(); }
@@ -713,23 +696,6 @@ namespace HostApi {
             QextArenaFreeBytesThunk,
             QextArenaSizeThunk,
             QextHeapSizeMbThunk,
-            QextSetsysGetColorSetThunk,
-            QextSetsysSetColorSetThunk,
-            QextSetsysGetLockScreenThunk,
-            QextSetsysSetLockScreenThunk,
-            QextSetsysGetBacklightThunk,
-            QextSetsysSetBacklightThunk,
-            QextSetsysGetTvThunk,
-            QextSetsysSetTvThunk,
-            QextSetsysGetAudioVolumeThunk,
-            QextSetsysSetAudioVolumeThunk,
-            QextSetsysGetNotificationsThunk,
-            QextSetsysSetNotificationsThunk,
-            QextSetsysGetPrimaryAlbumStorageThunk,
-            QextSetsysSetPrimaryAlbumStorageThunk,
-            QextSetsysGetVibrationVolumeThunk,
-            QextSetsysSetVibrationVolumeThunk,
-            QextSetsysGetSettingsItemThunk,
             QextWifiEnabledThunk,
             QextWifiSetEnabledThunk,
             QextWifiConnectStartThunk,
@@ -783,6 +749,11 @@ namespace HostApi {
             QextUserNeededThunk,
             QextUserChooseThunk,
             QextUserCreateThunk,
+            SettingGetThunk,
+            SettingSetThunk,
+            SettingTextThunk,
+            SettingSetTextThunk,
+            FontDrawClippedThunk,
         };
 
     } // namespace

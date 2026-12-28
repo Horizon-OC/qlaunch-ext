@@ -8,13 +8,13 @@
 #include "la.hpp"
 #include "titles.hpp"
 #include "rights.hpp"
+#include "settings.hpp"
 #include "update.hpp"
 #include "plugins/vtitles.hpp"
 #include "album.hpp"
 #include "erase.hpp"
 #include "sys.hpp"
 #include "sysinfo.hpp"
-#include "setsysapi.hpp"
 #include "wifi.hpp"
 #include <qlaunch/nro.h>
 #include <shared/logging.hpp>
@@ -74,6 +74,10 @@ extern "C" int qext_rights_screen(void) { return rights::Screen(); }
 extern "C" int qext_user_needed(u64 tid) { return rights::UserNeeded(tid); }
 extern "C" int qext_user_choose(u64 tid, int index) { return rights::ChooseUser(tid, index); }
 extern "C" void qext_user_create(void) { rights::CreateUser(); }
+extern "C" int qext_setting_get(const char *key, int *out) { return settings::Get(key, out); }
+extern "C" int qext_setting_set(const char *key, int value) { return settings::Set(key, value); }
+extern "C" int qext_setting_text(const char *key, char *out, unsigned cap) { return settings::Text(key, out, cap); }
+extern "C" int qext_setting_set_text(const char *key, const char *value) { return settings::SetText(key, value); }
 extern "C" int qext_account_name(AccountUid u, char *o, unsigned c) { return sysinfo::AccountName(u, o, c); }
 
 extern "C" int qext_album_refresh(void) { return album::Refresh(); }
@@ -161,7 +165,11 @@ extern "C" Result qext_launch_applet(int kind)
 }
 
 extern "C" int qext_title_installed(u64 tid) { return update::IsInstalled(tid) ? 1 : 0; }
-extern "C" Result qext_open_legal(u64 tid, int page) { return la::OpenLegalPage(tid, (la::LegalPage)page); }
+extern "C" Result qext_open_legal(u64 tid, int page)
+{
+    /* No title: the notices of the console itself (System Settings). */
+    return tid == 0 ? la::OpenSystemNotices() : la::OpenLegalPage(tid, (la::LegalPage)page);
+}
 extern "C" int qext_title_data(u64 tid) { return erase::InfoOf(tid); }
 extern "C" Result qext_save_transfer(u64 tid) { return la::OpenSaveTransfer(tid); }
 
@@ -201,6 +209,26 @@ extern "C" int qext_swkbd_show_ex(const SwkbdOptions *options, char *out, unsign
     }
 
     swkbdConfigMakePresetDefault(&config);
+    if (options && options->password)
+        swkbdConfigSetPasswordFlag(&config, 1);
+    if (options && options->anyLanguage) {
+        swkbdConfigSetType(&config, SwkbdType_All);
+        swkbdConfigSetDicFlag(&config, 1);
+    }
+    if (options && options->numeric) {
+        swkbdConfigSetType(&config, SwkbdType_NumPad);
+        swkbdConfigSetTextDrawType(&config, SwkbdTextDrawType_Line);
+        swkbdConfigSetReturnButtonFlag(&config, 0);
+        if (options->fullStop)
+            swkbdConfigSetLeftOptionalSymbolKey(&config, ".");
+    }
+    if (options && options->guideText) {
+        swkbdConfigSetGuideText(&config, options->guideText);
+        swkbdConfigSetTextDrawType(&config, SwkbdTextDrawType_Box);
+        swkbdConfigSetReturnButtonFlag(&config, 0);
+    }
+    if (options && options->textCheck)
+        swkbdConfigSetTextCheckCallback(&config, reinterpret_cast<SwkbdTextCheckCb>(options->textCheck));
     if (header && header[0])
         swkbdConfigSetHeaderText(&config, header);
     if (initial && initial[0])
@@ -220,7 +248,7 @@ extern "C" int qext_swkbd_show_ex(const SwkbdOptions *options, char *out, unsign
     }
 
     if (result[0] == 0)
-        return -1;
+        return options && options->allowEmpty ? 0 : -1;
 
     size_t n = 0;
     while (n + 1 < cap && result[n]) {
@@ -332,36 +360,6 @@ extern "C" int qext_airplane_mode(void) { return sysinfo::AirplaneMode(); }
 extern "C" int qext_connection_type(void) { return sysinfo::ConnectionType(); }
 extern "C" ColorSetId qext_colorset(void) { return sysinfo::ColorSet(); }
 extern "C" int qext_account_uid_valid(AccountUid u) { return sysinfo::AccountUidValid(u); }
-
-extern "C" Result qext_setsys_get_color_set(ColorSetId *o) { return setsysapi::GetColorSet(o); }
-extern "C" Result qext_setsys_set_color_set(ColorSetId id) { return setsysapi::SetColorSet(id); }
-extern "C" Result qext_setsys_get_lock_screen(int *o)
-{
-    if (!o)
-        return MAKERESULT(Module_Libnx, LibnxError_BadInput);
-    bool on = false;
-    Result rc = setsysapi::GetLockScreen(&on);
-    if (R_SUCCEEDED(rc))
-        *o = on ? 1 : 0;
-    return rc;
-}
-extern "C" Result qext_setsys_set_lock_screen(int on) { return setsysapi::SetLockScreen(on != 0); }
-extern "C" Result qext_setsys_get_backlight(SetSysBacklightSettings *o) { return setsysapi::GetBacklight(o); }
-extern "C" Result qext_setsys_set_backlight(const SetSysBacklightSettings *i) { return setsysapi::SetBacklight(i); }
-extern "C" Result qext_setsys_get_tv(SetSysTvSettings *o) { return setsysapi::GetTv(o); }
-extern "C" Result qext_setsys_set_tv(const SetSysTvSettings *i) { return setsysapi::SetTv(i); }
-extern "C" Result qext_setsys_get_audio_volume(int d, SetSysAudioVolume *o) { return setsysapi::GetAudioVolume(d, o); }
-extern "C" Result qext_setsys_set_audio_volume(int d, const SetSysAudioVolume *i) { return setsysapi::SetAudioVolume(d, i); }
-extern "C" Result qext_setsys_get_notifications(SetSysNotificationSettings *o) { return setsysapi::GetNotifications(o); }
-extern "C" Result qext_setsys_set_notifications(const SetSysNotificationSettings *i) { return setsysapi::SetNotifications(i); }
-extern "C" Result qext_setsys_get_primary_album_storage(int *o) { return setsysapi::GetPrimaryAlbumStorage(o); }
-extern "C" Result qext_setsys_set_primary_album_storage(int s) { return setsysapi::SetPrimaryAlbumStorage(s); }
-extern "C" Result qext_setsys_get_vibration_volume(float *o) { return setsysapi::GetVibrationVolume(o); }
-extern "C" Result qext_setsys_set_vibration_volume(float v) { return setsysapi::SetVibrationVolume(v); }
-extern "C" Result qext_setsys_get_settings_item(const char *n, const char *k, void *o, size_t c, u64 *s)
-{
-    return setsysapi::GetSettingsItem(n, k, o, c, s);
-}
 
 extern "C" int qext_wifi_enabled(void) { return wifi::Enabled(); }
 extern "C" Result qext_wifi_set_enabled(int on) { return wifi::SetEnabled(on != 0); }

@@ -31,7 +31,7 @@ import math
 import os
 import sys
 
-from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FB = 2.0 / 3.0       # design -> framebuffer
@@ -86,7 +86,7 @@ class Atlas:
 
     def write(self, path, table):
         self.glyphs.sort(key=lambda g: (g[0], g[2], g[1]))   # the menu searches by font, code point, phase
-        if len(self.sprites) > 128 or len(self.glyphs) > 2048:
+        if len(self.sprites) > 160 or len(self.glyphs) > 4096:   # S2Kit: kMaxSprites, kMaxGlyphs
             sys.exit('%s: too much art for the menu (%d sprites, %d glyphs)' % (path, len(self.sprites), len(self.glyphs)))
         ims = [s[1] for s in self.sprites] + [g[3] for g in self.glyphs]
         order = sorted(range(len(ims)), key=lambda i: -ims[i].height)
@@ -192,7 +192,7 @@ def nine_shapes(at, screen):
         line('skip_line', 46 * FB)
         shadow('skip_line_sh', 46 * FB, 12, 5.0, 1.0, 0.06)
         return
-    if screen == 'options':
+    if screen in ('options', 'settings'):
         # LCmnBtnPartsBaseFill radius 10, LCmnBtnPartsCursor around it, BgDialogPlate radius 16.
         nine('btn_base', 7, r=10 * FB)
         line('btn_line', 16 * FB)
@@ -314,6 +314,25 @@ def dialogs_sprites(at, tex, layout):
             m = (side * SS - n) // 2
             cell.paste(ImageChops.multiply(ring, grad.rotate(-360 * k / frames, Image.BICUBIC)), (m, m))
             at.sprite('%s_%02d' % (prefix, k), reduce_ss(cell))
+    # NetDlgCntTest: the three stations and the check or cross over the dots.
+    n, = of_type(layout, 'network')
+    for name, art, channel, size in (('net_console', 'Icon256SwitchFill_A', 0, n['console']['size']),
+                                     ('net_ap', 'Icon128Wifi03', 1, n['ap']['size']),
+                                     ('net_internet', 'Icon128Array_A', 0, n['internet']['size']),
+                                     ('net_check', 'Icon128Check_A', 0, n['markSize']),
+                                     ('net_ng', 'Icon128X_A', 0, n['markSize'])):
+        px = int(round(size * SD))
+        side = math.ceil(size * FB / 2) * 2
+        cell = Image.new('L', (side * SS, side * SS), 0)
+        cell.paste(channels(tex, art)[channel].resize((px, px), Image.LANCZOS), ((side * SS - px) // 2,) * 2)
+        at.sprite(name, reduce_ss(cell))
+    # The moving dots are round, and baked at the largest size they reach.
+    px = int(round(n['dots']['size'] * max(k[1] for k in n['animations']['dotScale']) * SD))
+    side = math.ceil(px / SS / 2) * 2
+    cell = Image.new('L', (side * SS, side * SS), 0)
+    m = (side * SS - px) // 2
+    ImageDraw.Draw(cell).ellipse((m, m, m + px - 1, m + px - 1), fill=255)
+    at.sprite('net_dot', reduce_ss(cell))
     # LCmnProgressBar: a pill.
     r = e['progress']['h'] * FB / 2
     n = (2 * math.ceil(r) + 1) * SS
@@ -394,6 +413,177 @@ def options_sprites(at, tex, layout):
                origin_of(e))
 
 
+def settings_sprites(at, tex, layout):
+    options_sprites(at, tex, layout)    # the delimiter beside the categories
+    content, = of_type(layout, 'content')
+
+    def round_sprite(name, size, paint=None):
+        side = int(round(size * FB / 2)) * 2
+        n = side * SS
+        im = Image.new('L', (n, n), 0)
+        d = ImageDraw.Draw(im)
+        if paint is None:
+            d.ellipse((0, 0, n - 1, n - 1), fill=255)
+        else:
+            paint(d, n)
+        at.sprite(name, reduce_ss(im))
+
+    # LCmnBtnPartsToggle: a 70x36 pill with a 34 knob.
+    toggle = content['toggle']
+    w, h = int(round(toggle['w'] * FB)), int(round(toggle['h'] * FB))
+    at.sprite('toggle_base', reduce_ss(rrect_mask((w * SS, h * SS), 0, 0, w * SS, h * SS, h * SS // 2)))
+    round_sprite('toggle_knob', toggle['knob'])
+    # LCmnLoadingIcon for the Bluetooth pairing page: half a turn, as in the dialogs.
+    ring_turn = next((d.get('turnFrames', 80) for d in content.get('documents', []) if d.get('kind') == 'btpair'), 0)
+    for prefix, art, size in (('load', 'LoadingIcon_A', 80), ('loads', 'LoadingIconS_A', 48)) if ring_turn else ():
+        n = int(round(size * SD))
+        ring = channels(tex, art)[0].resize((n, n), Image.BICUBIC)
+        grad = channels(tex, 'LoadingIconGrd_A')[0].resize((n, n), Image.BICUBIC)
+        side = math.ceil(size * FB / 2) * 2
+        for k in range(ring_turn // 2):
+            cell = Image.new('L', (side * SS, side * SS), 0)
+            m = (side * SS - n) // 2
+            cell.paste(ImageChops.multiply(ring, grad.rotate(-360 * k / ring_turn, Image.BICUBIC)), (m, m))
+            at.sprite('%s_%02d' % (prefix, k), reduce_ss(cell))
+    # The mark of a connected device (LCmnBtnNavLCntCheck).
+    side, n = int(round(48 * FB)), int(round(40 * SD))
+    cell = Image.new('L', (side * SS, side * SS), 0)
+    cell.paste(channels(tex, 'CheckBold_48')[1].resize((n, n), Image.BICUBIC), ((side * SS - n) // 2,) * 2)
+    at.sprite('check_mark', reduce_ss(cell))
+    for name, points in (('spin_up', ((0, 1), (0.5, 0), (1, 1))), ('spin_down', ((0, 0), (0.5, 1), (1, 0)))):
+        w, h = int(round(36 * FB * SS)), int(round(20 * FB * SS))
+        arrow = Image.new('L', (w, h), 0)
+        ImageDraw.Draw(arrow).polygon([(x * (w - 1), y * (h - 1)) for x, y in points], fill=255)
+        at.sprite(name, reduce_ss(arrow))
+    # LCmnBtnPartsRadio: 48, the dot 16.
+    round_sprite('radio', 48, lambda d, n: (d.ellipse((0, 0, n - 1, n - 1), fill=255),
+                                             d.ellipse((n / 16, n / 16, n - 1 - n / 16, n - 1 - n / 16), fill=0)))
+    round_sprite('radio_on', 48)
+    round_sprite('radio_dot', 16)
+    # LCmnUrlHelp and the logo of SetCntMii: stock art, one mask for each of its colours.
+    def mask_sprite(name, mask, size):
+        cell = mask.resize((size[0] * SS * 2 // 3, size[1] * SS * 2 // 3), Image.BICUBIC)
+        at.sprite(name, reduce_ss(cell.crop((0, 0, cell.width // SS * SS, cell.height // SS * SS))))
+
+    logo = Image.open(os.path.join(tex, 'MiiLogo.png')).convert('RGBA')
+    alpha = logo.getchannel('A')
+    face = logo.convert('L').point(lambda v: max(0, min(255, (v - 100) * 255 // 155)))
+    mask_sprite('mii_edge', alpha, (206, 114))
+    mask_sprite('mii_face', ImageChops.multiply(face, alpha), (206, 114))
+    # _CrIllust_IllustSupport: two textures that stock's material combines. Tex1 has the flat colours, and in its
+    # alpha half is ink and full is a pale fill; Tex0 has the cloth, which takes a palette colour, in its red.
+    cloth = Image.open(os.path.join(tex, 'IllustSupport_Tex0.png')).convert('RGBA')
+    flat = Image.open(os.path.join(tex, 'IllustSupport_Tex1.png')).convert('RGBA')
+    red, _, blue, alpha1 = flat.split()
+    clip = lambda v: max(0, min(255, int(round(v))))
+    shape = ImageChops.lighter(cloth.getchannel('A'), alpha1).point(lambda v: clip(v * 255 / 127))
+    ink = alpha1.point(lambda v: clip(255 - (v - 128) * 255 / 127))
+    hair = red.point(lambda v: clip((250 - v) * 255 / 199))
+    skin = ImageChops.multiply(blue.point(lambda v: clip((255 - v) * 255 / 65)), ImageOps.invert(hair))
+    garment = cloth.getchannel('R')
+    bare = ImageOps.invert(ImageChops.lighter(hair, garment))
+    layers = [shape,                                                       # white
+              ImageChops.multiply(shape, skin),
+              ImageChops.multiply(shape, ImageChops.multiply(hair, ink)),   # its highlights stay white
+              ImageChops.multiply(shape, garment),
+              ImageChops.multiply(shape, ImageChops.multiply(ink, bare))]   # outlines and the face
+    for k, mask in enumerate(layers):
+        mask_sprite('help_%d' % k, mask, (210, 180))
+    # The logo of SetCntAmiibo: the wordmark (its coverage is in green) between three dashes of their own colours
+    # each side. The pieces behind it are a halo in the background's own colour, so they are left out.
+    mask_sprite('amiibo_text', Image.open(os.path.join(tex, 'AmiiboLogo_Text.png')).convert('RGBA').getchannel('G'),
+                (330, 130))
+    for side, name in enumerate(('AmiiboLogo_L', 'AmiiboLogo_R')):
+        alpha = Image.open(os.path.join(tex, name + '.png')).convert('RGBA').getchannel('A')
+        for k, (top, bottom) in enumerate(((0, 58), (58, 84), (84, 130))):
+            dash = Image.new('L', alpha.size)
+            dash.paste(alpha.crop((0, top, 40, bottom)), (0, top))
+            mask_sprite('amiibo_%d' % (side * 3 + k), dash, (40, 130))
+    code = Image.open(os.path.join(tex, 'QrSupport.png')).convert('L')
+    side = int(round(196 * FB / 2)) * 2
+    module = (side - 8) // code.width
+    cell = Image.new('L', (side, side), 0)
+    cell.paste(ImageOps.invert(code).resize((code.width * module,) * 2, Image.NEAREST), ((side - code.width * module) // 2,) * 2)
+    at.sprite('qr', cell)
+
+    # LNetBtnListIconAP: the signal (R&G = lit, G without R = unlit, as the status icons), the lock and the wire.
+    for bars in range(4):
+        r, g, _, _ = channels(tex, 'Icon64Wifi0%d' % bars)
+        for tag, im in (('a', ImageChops.darker(r, g)), ('i', ImageChops.darker(g, ImageChops.invert(r)))):
+            side = int(round(48 * FB))
+            at.sprite('net_wifi%d_%s' % (bars, tag), im.resize((side, side), Image.LANCZOS))
+    for name, texture, size in (('net_lock', 'Icon128Lock_A', 60), ('net_wire', 'Icon48WireLine_A', 48)):
+        side = int(round(size * FB))
+        at.sprite(name, channels(tex, texture)[0].resize((side, side), Image.LANCZOS))
+
+    # LCmnSliderBtn: 48.
+    round_sprite('slider_knob', content['slider']['knob'])
+
+    # LCmnSliderBtn: its base with a rim, and the cursor ring around it; the icon of the brightness slider.
+    def from_texture(name, texture, size):
+        im = Image.open(os.path.join(tex, texture + '.png')).convert('RGBA').getchannel('R')
+        side = int(round(size * FB))
+        at.sprite(name, im.resize((side, side), Image.LANCZOS))
+
+    from_texture('bright', 'Icon64BrightH_A', 64)
+
+    def ring(name, outer, inner):
+        side = int(math.ceil(outer * FB)) | 1
+        n = side * SS
+        im = Image.new('L', (n, n), 0)
+        d = ImageDraw.Draw(im)
+        for diameter, fill in ((outer, 255), (inner, 0)):
+            r = diameter * SD / 2
+            d.ellipse((n / 2 - r, n / 2 - r, n / 2 + r, n / 2 + r), fill=fill)
+        at.sprite(name, reduce_ss(im))
+
+    ring('knob_rim', 52, 44)
+    ring('knob_cursor', 64, 56)
+
+def hermite(keys, frame):
+    """A curve of the layout file, as the menu's Eval reads it."""
+    frame = max(frame, keys[0][0])
+    for (fa, va, sa), (fb, vb, sb) in zip(keys, keys[1:]):
+        if frame < fb:
+            span = fb - fa
+            t = (frame - fa) / span
+            return va + t * t * (3 - 2 * t) * (vb - va) + span * t * (t - 1) * ((t - 1) * sa + t * sb)
+    return keys[-1][1]
+
+
+def gear_sprites(at, icon, anim, e):
+    """LHomeBtnAppletSet's KeyDecide, one sprite a frame: the button grows the icon while LCmnBtnPartsAppletSet
+    turns it. In frames 1 to 7 stock swaps the flat icon for a ring (P_Gear) whose size carries eight 9x5 teeth
+    (P_Teeth*) outward, centred 3.5 past its edge."""
+    cx, cy, org = e['x'], e['y'], origin_of(e)
+    for frame in range(int(anim['zoom'][-1][0]) + 1):
+        zoom, angle = hermite(anim['zoom'], frame), hermite(anim['angle'], frame)
+        box = centred(cx, cy, 80 * zoom)
+        if 1 <= frame < anim['ring'][-1][0]:
+            ring = hermite(anim['ring'], frame)
+
+            def paint(canvas, sx, sy, zoom=zoom, angle=angle, ring=ring):
+                d = ImageDraw.Draw(canvas)
+
+                def disc(x, y, r, fill=255):
+                    d.ellipse((sx(cx + x * zoom - r * zoom), sy(cy + y * zoom - r * zoom),
+                               sx(cx + x * zoom + r * zoom) - 1, sy(cy + y * zoom + r * zoom) - 1), fill=fill)
+
+                disc(0, 0, ring / 2)
+                disc(0, 0, ring / 2 - 5, 0)
+                for k in range(8):
+                    a = math.radians(angle + 45 * k)
+                    ux, uy = math.cos(a), -math.sin(a)
+                    ends = [(ux * r, uy * r) for r in (ring / 2 + 1.5, ring / 2 + 5.5)]
+                    d.line([(sx(cx + x * zoom), sy(cy + y * zoom)) for x, y in ends], fill=255,
+                           width=int(round(5 * zoom * SD)))
+                    for x, y in ends:
+                        disc(x, y, 2.5)
+        else:
+            paint = tex_paint(icon.rotate(angle, Image.BICUBIC), cx, cy, 80 * zoom)
+        placed(at, 'gear%02d' % frame, box, paint, org)
+
+
 def home_sprites(at, tex, layout):
     def all_of(kind):
         return of_type(layout, kind)
@@ -424,6 +614,10 @@ def home_sprites(at, tex, layout):
         if e['icon'] not in done:
             done.add(e['icon'])
             placed(at, 'ap_' + e['icon'], centred(cx, cy, 80), tex_paint(chan('Icon80%s_A' % e['icon'])[0], cx, cy, 80), org)
+
+    for e in all_of('button'):
+        if e.get('spin'):
+            gear_sprites(at, chan('Icon80%s_A' % e['icon'])[0], layout['animations']['gear'], e)
 
     # Avatar soft shadow.
     user = (all_of('userRow') or [{'x': 0, 'y': 0}])[0]
@@ -481,6 +675,7 @@ def home_sprites(at, tex, layout):
 
 # --- glyphs ------------------------------------------------------------------
 FONT_BTN, FONT_PAD, FONT_HUD, FONT_PLAYING = 1, 2, 3, 4    # UI text of size N (design units) is font N
+FONT_NARROW = 200                                          # + the category it was baked for
 
 
 def add_font(at, index, path, em, chars, *, xscale=1.0, yfrac=0.0, phases=1, space=None):
@@ -562,13 +757,22 @@ def ui_texts(layout):
             add(32, ''.join(hints['text'].values()))
         return sizes
 
+    if of_type(layout, 'screenTitle'):
+        return settings_texts(layout)
+
     for e in of_type(layout, 'dialog'):
         for dialog in layout['dialogs']:
             add(e['textSize'], dialog['text'].replace('\n', ''))
-            add(e['asideSize'], dialog.get('aside', ''))
+            add(e['asideSize'], dialog.get('aside', '').replace('\n', ''))
+            if dialog.get('dynamic'):               # text that is only known on the console
+                add(e['textSize'], None)
             for button in dialog['buttons']:
                 part = {'ex': e['exButton'], 'check': e['check']}.get(button['kind'])
                 add(part['textSize'] if part else e['buttonSize'], button['text'])
+        for n in of_type(layout, 'network'):          # the connecting dialog's labels and results
+            add(n['labelSize'], n['console']['text'] + n['ap']['text'] + n['internet']['text'])
+            for name, text in n['texts'].items():
+                add(e['buttonSize'] if name == 'done' else e['textSize'], text.replace('\n', ''))
         progress = e['progress']
         add(progress['textSize'], '0123456789' + ''.join(progress['texts'].values()))
         return sizes
@@ -586,9 +790,50 @@ def ui_texts(layout):
     return sizes
 
 
+def settings_texts(layout):
+    title, nav, content, popup = (of_type(layout, k)[0] for k in ('screenTitle', 'nav', 'content', 'popup'))
+    sizes = {content['rowSize']: None}      # rows carry values that are only known on the console
+
+    def add(size, text):
+        if sizes.get(size, '') is not None:
+            sizes[size] = sizes.get(size, set()) | set(text)
+
+    add(title['size'], title['text'])
+    sizes[content['textSize']] = None       # also the size of read only values
+    size_of = {'aside': content['asideSize'], 'text': content['textSize'], 'header': content['headerSize'],
+               'info': content['textSize']}
+    for doc in content.get('documents', []):     # what they show is only known on the console
+        add(title['size'], doc['title'])
+        for key in ('size', 'labelSize', 'captionSize', 'valueSize'):
+            if key in doc:
+                sizes[doc[key]] = None
+        for key in ('searchingText', 'selectText'):
+            add(content['rowSize'], doc.get(key, ''))
+        if doc.get('kind') in ('net', 'nettest'):    # names and addresses
+            for size in (28, 32, 40, title['size']):
+                sizes[size] = None
+        if 'searchingText' in doc:
+            add(29, doc['searchingText'])
+            add(28, doc['selectText'])
+            sizes[32] = None        # device names
+        if 'digitSize' in doc:
+            add(doc['digitSize'], '0123456789/:apm.')
+    for entry in nav['items']:
+        if any(i['type'] == 'aside' and i.get('key') for i in entry['page']):
+            sizes[content['asideSize']] = None      # values that are only known on the console
+        add(nav['textSize'], entry['text'])
+        for item in entry['page']:
+            add(size_of.get(item['type'], content['rowSize']), item.get('text', ''))
+            if item['type'] == 'select':
+                add(popup['textSize'], ''.join(o[0] for o in item['options']))
+    for e in of_type(layout, 'hints'):
+        add(32, ''.join(e['text'].values()))
+    return sizes
+
+
 def fonts(at, layout, tex, udsg, ext, private, hud):
     ascii_ = list(range(0x20, 0x7F))
-    more = list(range(0xA1, 0x180)) + [0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2026, 0x2122]
+    more = list(range(0xA1, 0x180)) + [0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2026, 0x2122, 0x25C6]
     # Drop codepoints the font does not have (they all render as the same .notdef box).
     probe = ImageFont.truetype(udsg, 64, layout_engine=ImageFont.Layout.BASIC)
     missing = bytes(probe.getmask('\uFDD0'))
@@ -604,18 +849,31 @@ def fonts(at, layout, tex, udsg, ext, private, hud):
         if chars is None:
             add_font(at, size, udsg, size, more)
         add_symbols(at, size, ext, private, tex, sorted(icons - special if chars is None else icons & {ord(c) for c in chars}))
-    buttons = {'options': 0xE0EF, 'ok': 0xE0E0, 'back': 0xE0E1, 'close': 0xE0E2}
+    buttons = {'options': 0xE0EF, 'ok': 0xE0E0, 'back': 0xE0E1, 'close': 0xE0E2, 'search': 0xE0E2, 'view': 0xE0E3}
     hints = {k for e in of_type(layout, 'hints') for k in e['text']}
-    add_font(at, FONT_BTN, ext, 36, sorted(buttons[k] for k in hints))
+    # The network list searches with Y where Bluetooth pairing uses X.
+    add_font(at, FONT_BTN, ext, 36, sorted({buttons[k] for k in hints} | ({0xE0E3} if 'search' in hints else set())))
     if of_type(layout, 'controller'):
-        add_font(at, FONT_PAD, ext, 68.5, list(range(0xE121, 0xE12D)), yfrac=0.6)
+        add_font(at, FONT_PAD, ext, 90, [0xE121], yfrac=0.6)     # handheld: also takes the player light's room
+        add_font(at, FONT_PAD, ext, 68.5, list(range(0xE122, 0xE12D)), yfrac=0.6)
     for e in of_type(layout, 'gameRow'):
         if 'playing' in e:
             size = 32 * 0.96            # P_Suspend's text at the scale of A_AccountAndText
             add_font(at, FONT_PLAYING, udsg, size, sorted({ord(c) for c in e['playing']['text']}), phases=3, space=size / 4)
+    for e in of_type(layout, 'nav'):
+        if 'textWidth' not in e:
+            continue
+        size = e['textSize']
+        face = ImageFont.truetype(udsg, int(round(size * SD)), layout_engine=ImageFont.Layout.BASIC)
+        for i, item in enumerate(e['items']):
+            wide = sum(size / 4 if c == ' ' else face.getlength(c) / SD for c in item['text'])
+            if wide > e['textWidth']:
+                k = e['textWidth'] / wide
+                add_font(at, FONT_NARROW + i, udsg, size, sorted({ord(c) for c in item['text']}), xscale=k,
+                         phases=3, space=size / 4 * k)
     if of_type(layout, 'clock'):
         # LCmnHudTime: jet_hud 26 in every cell, baseline 124 = 82 2/3 px.
-        add_font(at, FONT_HUD, hud, 26, [ord(c) for c in '0123456789:.,APM'], yfrac=2 / 3, phases=3)
+        add_font(at, FONT_HUD, hud, 26, [ord(c) for c in '0123456789:.,APM%'], yfrac=2 / 3, phases=3)
 
 
 def main(argv=None):
@@ -636,12 +894,12 @@ def main(argv=None):
         if layout.get('format') != 'qlaunch-layout' or layout.get('version') != 1:
             ap.error('not a version 1 qlaunch-layout: ' + path)
         screen = ('dialogs' if of_type(layout, 'dialog') else 'users' if of_type(layout, 'userSelect')
-                  else 'options' if of_type(layout, 'nav') else 'home')
-        at = Atlas()
+                  else 'settings' if of_type(layout, 'screenTitle') else 'options' if of_type(layout, 'nav') else 'home')
+        at = Atlas(1024 if screen in ('settings', 'home') else 512)
         nine_shapes(at, screen)
         at.sprite('white', Image.new('L', (4, 4), 255))
         {'dialogs': dialogs_sprites, 'options': options_sprites, 'home': home_sprites,
-         'users': users_sprites}[screen](at, tex, layout)
+         'users': users_sprites, 'settings': settings_sprites}[screen](at, tex, layout)
         if screen != 'dialogs':
             footer_sprites(at, layout)
         fonts(at, layout, tex, os.path.join(menu_fonts, 'font.otf'), os.path.join(menu_fonts, 'switch_icons.ttf'),

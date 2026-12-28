@@ -151,25 +151,7 @@ extern "C" {
         unsigned long (*qextArenaFreeBytes)(void);
         unsigned long (*qextArenaSize)(void);
         unsigned (*qextHeapSizeMb)(void);
-        /* set:sys and WiFi (append-only). Result 0 = success. */
-        unsigned (*qextSetsysGetColorSet)(ColorSetId *out);
-        unsigned (*qextSetsysSetColorSet)(ColorSetId id);
-        unsigned (*qextSetsysGetLockScreen)(int *out);
-        unsigned (*qextSetsysSetLockScreen)(int on);
-        unsigned (*qextSetsysGetBacklight)(SetSysBacklightSettings *out);
-        unsigned (*qextSetsysSetBacklight)(const SetSysBacklightSettings *in);
-        unsigned (*qextSetsysGetTv)(SetSysTvSettings *out);
-        unsigned (*qextSetsysSetTv)(const SetSysTvSettings *in);
-        unsigned (*qextSetsysGetAudioVolume)(int device, SetSysAudioVolume *out);
-        unsigned (*qextSetsysSetAudioVolume)(int device, const SetSysAudioVolume *in);
-        unsigned (*qextSetsysGetNotifications)(SetSysNotificationSettings *out);
-        unsigned (*qextSetsysSetNotifications)(const SetSysNotificationSettings *in);
-        unsigned (*qextSetsysGetPrimaryAlbumStorage)(int *out);
-        unsigned (*qextSetsysSetPrimaryAlbumStorage)(int storage);
-        unsigned (*qextSetsysGetVibrationVolume)(float *out);
-        unsigned (*qextSetsysSetVibrationVolume)(float volume);
-        unsigned (*qextSetsysGetSettingsItem)(const char *name, const char *key, void *out,
-                                              unsigned long cap, unsigned long long *sizeOut);
+        /* WiFi (append-only). Result 0 = success. */
         int (*qextWifiEnabled)(void);
         unsigned (*qextWifiSetEnabled)(int on);
         int (*qextWifiConnectStart)(const char *ssid, const char *passphrase);
@@ -243,6 +225,14 @@ extern "C" {
         int (*qextUserChoose)(unsigned long long titleId, int userIndex);
         /* v14 (append-only) */
         void (*qextUserCreate)(void); /* the system's "add user" screen; the avatars follow. Blocks. */
+        /* v15 (append-only): system settings by name; get and set give 1 when they worked, text a length or -1. */
+        int (*settingGet)(const char *key, int *out);
+        int (*settingSet)(const char *key, int value);
+        int (*settingText)(const char *key, char *out, unsigned cap);
+        int (*settingSetText)(const char *key, const char *value);
+        /* fontDraw, cut to the columns between clipL and clipR. */
+        float (*fontDrawClipped)(const char *text, float positionX, float baselineY, float pixelSize,
+                                 float red, float green, float blue, float alpha, float clipL, float clipR);
     };
 
 #ifdef __cplusplus

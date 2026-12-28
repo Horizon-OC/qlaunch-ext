@@ -108,6 +108,7 @@ namespace App {
         void Present()
         {
             Gfx::ResetCounts();
+            Font::NewFrame();
             LayoutMod::Draw();
 
             if (!Gfx::BeginFrame()) {
@@ -126,7 +127,7 @@ namespace App {
                 }
 
                 Gfx::DrawTextBuf(Font::Slot(kFontBufLatin), kFontBufLatin, layer);
-                Gfx::DrawTextBuf(Font::Slot(kFontBufKana), kFontBufKana, layer);
+                Gfx::DrawTextBuf(Font::Slot(kFontBufSystem), kFontBufSystem, layer);
                 Gfx::DrawTextBuf(Font::Slot(kFontBufIcon), kFontBufIcon, layer);
             }
 

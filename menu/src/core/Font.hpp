@@ -10,10 +10,10 @@
 constexpr int kFontAtlasMaxWidth = 1024;
 constexpr int kFontAtlasMaxHeight = 1024;
 
-/* Text buffers: 0 latin, 1 kana, 2 icons. Atlas texture slots are
+/* Text buffers: 0 latin, 1 glyphs of the system fonts (Font::DrawClipped and friends), 2 icons. Atlas texture slots are
    engine-allocated at init (see Slot()). */
 constexpr int kFontBufLatin = 0;
-constexpr int kFontBufKana = 1;
+constexpr int kFontBufSystem = 1;
 constexpr int kFontBufIcon = 2;
 
 namespace Font {
@@ -47,6 +47,13 @@ namespace Font {
     /// @return Advance width drawn.
     float Draw(const char *s, float x, float y, float px,
                float r, float g, float b, float a = 1.0f);
+
+    /// @brief Draw, cutting everything left of clipL and right of clipR.
+    float DrawClipped(const char *s, float x, float y, float px,
+                      float r, float g, float b, float a, float clipL, float clipR);
+
+    /// @brief Call once per frame before any text: glyphs of earlier frames may make room.
+    void NewFrame();
 
     /// @brief Measure a string without drawing.
     /// @param s UTF-8 text.

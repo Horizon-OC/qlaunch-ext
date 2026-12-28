@@ -983,10 +983,31 @@ namespace Gfx {
     /// @param w Texture width.
     /// @param h Texture height.
     /// @return False when the texture must be skipped.
-    static bool TexFitsHeap(int w, int h)
+    /* Set by the deko3d renderer on textures that store coverage as 8 bits. */
+    static bool TexIsAlpha8(SDL_Texture *texture)
+    {
+        return SDL_GetBooleanProperty(SDL_GetTextureProperties(texture), "SDL.texture.deko3d.alpha8", false);
+    }
+
+    static SDL_Texture *CreateCoverageTexture(int w, int h)
+    {
+        SDL_PropertiesID props = SDL_CreateProperties();
+        if (!props)
+            return NULL;
+        SDL_SetNumberProperty(props, SDL_PROP_TEXTURE_CREATE_FORMAT_NUMBER, SDL_PIXELFORMAT_ABGR8888);
+        SDL_SetNumberProperty(props, SDL_PROP_TEXTURE_CREATE_ACCESS_NUMBER, SDL_TEXTUREACCESS_STATIC);
+        SDL_SetNumberProperty(props, SDL_PROP_TEXTURE_CREATE_WIDTH_NUMBER, w);
+        SDL_SetNumberProperty(props, SDL_PROP_TEXTURE_CREATE_HEIGHT_NUMBER, h);
+        SDL_SetBooleanProperty(props, "SDL.texture.create.deko3d.alpha8", true);
+        SDL_Texture *texture = SDL_CreateTextureWithProperties(s_device.renderer, props);
+        SDL_DestroyProperties(props);
+        return texture;
+    }
+
+    static bool TexFitsHeap(int w, int h, int bpp = 4)
     {
         /* Pitch-linear rows are 64-byte aligned. */
-        size_t bytes = (((size_t)w * 4u + 63u) & ~(size_t)63u) * (size_t)h;
+        size_t bytes = (((size_t)w * (size_t)bpp + 63u) & ~(size_t)63u) * (size_t)h;
         /* volatile: GCC may otherwise drop the malloc/free pair and assume success. */
         void *volatile probe = malloc(bytes + kTexHeapReserve);
         if (!probe) {
@@ -1006,15 +1027,18 @@ namespace Gfx {
         SDL_Rect rect;
         if (!TexInRange(slot) || s_textureStore.widths[slot] == -2 || !px || w <= 0 || h <= 0 || !s_device.isLive)
             return false;
-        if (s_textureStore.handles[slot] && (s_textureStore.widths[slot] != w || s_textureStore.heights[slot] != h || s_textureStore.streaming[slot])) {
+        const bool coverage = fmt == TexFormat::R8;
+        if (s_textureStore.handles[slot] && (s_textureStore.widths[slot] != w || s_textureStore.heights[slot] != h || s_textureStore.streaming[slot]
+            || (!coverage && TexIsAlpha8(s_textureStore.handles[slot])))) {
             SDL_DestroyTexture(s_textureStore.handles[slot]);
             s_textureStore.handles[slot] = NULL;
         }
         if (!s_textureStore.handles[slot]) {
-            if (!TexFitsHeap(w, h))
+            if (!TexFitsHeap(w, h, coverage ? 1 : 4))
                 return false;
-            s_textureStore.handles[slot] = SDL_CreateTexture(s_device.renderer, SDL_PIXELFORMAT_ABGR8888,
-                                            SDL_TEXTUREACCESS_STATIC, w, h);
+            s_textureStore.handles[slot] = coverage
+                ? CreateCoverageTexture(w, h)
+                : SDL_CreateTexture(s_device.renderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC, w, h);
             if (!s_textureStore.handles[slot])
                 return false;
             s_textureStore.widths[slot] = w;
@@ -1025,8 +1049,10 @@ namespace Gfx {
         rect.y = 0;
         rect.w = w;
         rect.h = h;
-        if (fmt == TexFormat::R8) {
-            /* Expand 8-bit coverage to white-with-alpha row-by-row to keep
+        if (coverage && TexIsAlpha8(s_textureStore.handles[slot]))
+            return SDL_UpdateTexture(s_textureStore.handles[slot], &rect, px, w);
+        if (coverage) {
+            /* Renderer without 8-bit textures. Expand 8-bit coverage to white-with-alpha row-by-row to keep
                CPU/unified-memory use low (4KB stack buffer). */
             uint8_t row[4096];
             int pitch = w * 4;
@@ -1051,6 +1077,28 @@ namespace Gfx {
             return true;
         }
         return SDL_UpdateTexture(s_textureStore.handles[slot], &rect, px, w * 4);
+    }
+
+    bool TexUpdate(int slot, int x, int y, int w, int h, const uint8_t *coverage)
+    {
+        uint8_t row[64 * 4];
+        if (!TexInRange(slot) || !s_textureStore.handles[slot] || !coverage || w <= 0 || w > 64 || x < 0 || y < 0
+            || x + w > s_textureStore.widths[slot] || y + h > s_textureStore.heights[slot])
+            return false;
+        if (TexIsAlpha8(s_textureStore.handles[slot])) {
+            const SDL_Rect area = { x, y, w, h };
+            return SDL_UpdateTexture(s_textureStore.handles[slot], &area, coverage, w);
+        }
+        for (int j = 0; j < h; j++) {
+            for (int i = 0; i < w; i++) {
+                row[i * 4 + 0] = row[i * 4 + 1] = row[i * 4 + 2] = 255;
+                row[i * 4 + 3] = coverage[j * w + i];
+            }
+            const SDL_Rect rect = { x, y + j, w, 1 };
+            if (!SDL_UpdateTexture(s_textureStore.handles[slot], &rect, row, w * 4))
+                return false;
+        }
+        return true;
     }
 
     bool TexLock(int slot, int w, int h, void **pixels, int *pitch)

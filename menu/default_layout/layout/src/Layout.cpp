@@ -9,6 +9,7 @@
 #include "S2Options.hpp"
 #include "S2Rights.hpp"
 #include "S2Scene.hpp"
+#include "S2Settings.hpp"
 #include "S2Users.hpp"
 
 /* Module exports: the home screen, and the options of a title on top of it, and dialogs over both. */
@@ -37,13 +38,17 @@ extern "C" {
         if (!S2Users::Load(packDir)) {
             hostApi->logText("[layout] cannot load assets/layouts/users.json or its picture; no user selection");
         }
+        if (!S2Settings::Load(packDir)) {
+            hostApi->logText("[layout] cannot load assets/layouts/settings.json or its picture; no system settings");
+        }
         return 0;
     }
 
     QLAUNCH_HOOK void LayoutDraw(const MenuHostApi *hostApi)
     {
-        S2Scene::Draw(hostApi, S2Options::IsOpen(), S2Dialog::IsOpen() || S2Users::IsActive());
+        S2Scene::Draw(hostApi, S2Options::IsOpen() || S2Settings::IsOpen(), S2Dialog::IsOpen() || S2Users::IsActive());
         S2Options::Draw(hostApi);
+        S2Settings::Draw(hostApi);
         S2Users::Draw(hostApi);
         S2Dialog::Draw(hostApi);
         S2Scene::DrawFade(hostApi);
@@ -56,6 +61,8 @@ extern "C" {
             S2Scene::StepLeave(hostApi);
         } else if (S2Options::IsActive()) {
             S2Options::Input(hostApi, buttonsDown, buttonsHeld, touches, touchCount);
+        } else if (S2Settings::IsActive()) {
+            S2Settings::Input(hostApi, buttonsDown, buttonsHeld, touches, touchCount);
         } else if (S2Scene::IsAsking()) { /* this and the next before S2Download, which takes any open dialog */
             S2Scene::Input(hostApi, buttonsDown, buttonsHeld, touches, touchCount);
         } else if (S2Rights::IsActive()) {
@@ -74,6 +81,7 @@ extern "C" {
         S2Rights::Drop();
         S2Scene::Drop();
         S2Options::Close();
+        S2Settings::Close();
         S2Dialog::Drop();
     }
 
@@ -87,6 +95,7 @@ extern "C" {
         S2Users::Unload(hostApi);
         S2Dialog::Unload(hostApi);
         S2Options::Unload(hostApi);
+        S2Settings::Unload(hostApi);
         S2Scene::Unload(hostApi);
     }
 

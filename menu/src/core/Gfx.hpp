@@ -126,6 +126,9 @@ namespace Gfx {
     /// @return True on success.
     bool TexUpload(int slot, const uint8_t *px, int w, int h, TexFormat fmt);
 
+    /// @brief Replace a rectangle of a texture made by TexUpload, from 8-bit coverage (at most 64 wide).
+    bool TexUpdate(int slot, int x, int y, int w, int h, const uint8_t *coverage);
+
     /// @brief Lock a streaming texture for CPU writes (creates it sized).
     /// @param slot Descriptor slot.
     /// @param width Width.

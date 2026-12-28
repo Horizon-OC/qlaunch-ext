@@ -200,6 +200,14 @@ extern "C" {
         unsigned minLength;      /* Minimum input length (0 = none). */
         unsigned maxLength;      /* Maximum input length (0 = internal cap). */
         int blurBackground;      /* Non-zero blurs the background behind the keyboard. */
+        /* Must stay in step with the loader's struct, which reads all of it. */
+        int password;
+        int numeric;
+        int allowEmpty;
+        const char *guideText;
+        int fullStop;
+        int anyLanguage;
+        void *textCheck;
     } SwkbdOptions;
 
     /// @brief Show the system keyboard; writes UTF-8 into the output buffer.
@@ -377,25 +385,6 @@ extern "C" {
     /// @return Non-zero when valid.
     int qext_account_uid_valid(AccountUid uid);
 
-    /* set:sys (typed libnx structs; bools are int 0/1). Result 0 = success. */
-    Result qext_setsys_get_color_set(ColorSetId *out);
-    Result qext_setsys_set_color_set(ColorSetId id);
-    Result qext_setsys_get_lock_screen(int *out);
-    Result qext_setsys_set_lock_screen(int on);
-    Result qext_setsys_get_backlight(SetSysBacklightSettings *out);
-    Result qext_setsys_set_backlight(const SetSysBacklightSettings *in);
-    Result qext_setsys_get_tv(SetSysTvSettings *out);
-    Result qext_setsys_set_tv(const SetSysTvSettings *in);
-    Result qext_setsys_get_audio_volume(int device, SetSysAudioVolume *out);
-    Result qext_setsys_set_audio_volume(int device, const SetSysAudioVolume *in);
-    Result qext_setsys_get_notifications(SetSysNotificationSettings *out);
-    Result qext_setsys_set_notifications(const SetSysNotificationSettings *in);
-    Result qext_setsys_get_primary_album_storage(int *out);
-    Result qext_setsys_set_primary_album_storage(int storage);
-    Result qext_setsys_get_vibration_volume(float *out);
-    Result qext_setsys_set_vibration_volume(float volume);
-    Result qext_setsys_get_settings_item(const char *name, const char *key, void *out, size_t cap, u64 *sizeOut);
-
     /* Software updates over the internet. State: 0 can update, 1 has to be redownloaded, 2 downloading,
        3 installing; + 0x10 waits for the suspended software to close, + 0x20 needs a system update;
        -1 unknown. Start a job (-1 while the last one ends), then poll qext_update_job(): 0 idle,
@@ -438,6 +427,10 @@ extern "C" {
 
     /* The system's screen that adds a user. Blocks until it is closed. */
     void qext_user_create(void);
+    int qext_setting_get(const char *key, int *out);
+    int qext_setting_set(const char *key, int value);
+    int qext_setting_text(const char *key, char *out, unsigned cap);
+    int qext_setting_set_text(const char *key, const char *value);
 
     /* A user's nickname (UTF-8). Returns its length, -1 without one. */
     int qext_account_name(AccountUid uid, char *out, unsigned cap);

@@ -8,6 +8,7 @@
 #include "S2Download.hpp"
 #include "S2Rights.hpp"
 #include "S2Options.hpp"
+#include "S2Settings.hpp"
 #include "MenuHost.hpp"
 #include "LayoutApi.hpp"
 #include "Input.hpp"
@@ -48,6 +49,7 @@ namespace S2Scene {
             int color;
             int color2, color3; /* second and third state colours, see kKinds */
             bool disc;          /* button: disc in color2 behind the icon */
+            bool spin;          /* button: its gear turns before the screen opens */
             char icon[16];
             char label[40];
             char action[20];
@@ -105,6 +107,7 @@ namespace S2Scene {
             /* A pressed tile, and what covers the screen until the software shows and after it. */
             Curve press, overlay; /* scale; opacity of the colour over the picture */
             Motion glow;           /* a title starts */
+            Curve gearFlash;       /* over the pressed settings button; the gear itself is baked a frame each */
             float glowSize;
             Motion fades[FadeCount];
 
@@ -187,6 +190,10 @@ namespace S2Scene {
         /* The tile that was pressed. */
         u64 s_decided = 0;
         unsigned s_decideFrame = 0;
+        /* The settings button, turning; its screen opens on the last frame and fades in over it. */
+        const Element *s_spin = NULL;
+        unsigned s_spinFrame = 0;
+        constexpr unsigned kSpinOverlap = 8;
 
         /* On the way to software. */
         enum Leave { LeaveNone, LeaveWait /* for the pressed tile */, LeaveFade, LeaveGone };
@@ -342,6 +349,7 @@ namespace S2Scene {
             e.color2 = info->color2 ? ColorAt(d, item, info->color2) : 0;
             e.color3 = info->color3 ? ColorAt(d, item, info->color3) : 0;
             e.disc = e.kind == KindButton && Jx::ObjGet(d, item, "discColor") >= 0;
+            e.spin = Jx::ObjGet(d, item, "spin") >= 0;
             StrAt(d, Jx::ObjGet(d, item, "icon"), e.icon, sizeof(e.icon));
             StrAt(d, Jx::ObjGet(d, item, "label"), e.label, sizeof(e.label));
             StrAt(d, Jx::ObjGet(d, item, "action"), e.action, sizeof(e.action));
@@ -385,6 +393,7 @@ namespace S2Scene {
             ReadCurve(d, press, "scale", s.press);
             ReadCurve(d, press, "overlay", s.overlay);
             ReadMotion(d, animations, "glow", s.glow);
+            ReadCurve(d, Jx::ObjGet(d, animations, "gear"), "flash", s.gearFlash);
             for (int i = 0; i < FadeCount; i++) {
                 ReadMotion(d, Jx::ObjGet(d, animations, "software"), kFades[i], s.fades[i]);
             }
@@ -885,6 +894,11 @@ namespace S2Scene {
             }
             char name[20];
             snprintf(name, sizeof(name), "ap_%s", e.icon);
+            if (&e == s_spin) {
+                const unsigned last = (unsigned)LastFrame(s.gearFlash), frame = s_spinFrame < last ? s_spinFrame : last;
+                Nine("applet_base", cx - 38, cy - 38, 76, 76, Col("White"), Eval(s.gearFlash, (float)frame, 0.0f));
+                snprintf(name, sizeof(name), "gear%02u", frame);
+            }
             Put(name, Col(e.color), cx, cy);
         }
 
@@ -925,6 +939,25 @@ namespace S2Scene {
             }
         }
 
+        /* System Battery (%): LCmnHud puts the number left of the battery and the rest moves over. */
+        constexpr float kHudCell = 23.0f;      /* LCmnHudBatteryNum's digits */
+        constexpr float kHudPercent = 26.0f;   /* and the room of its sign */
+        constexpr unsigned kPercentRefresh = 30;
+        bool s_percentOn = false;
+        unsigned s_percentAge = kPercentRefresh;
+
+        int PercentDigits()
+        {
+            const unsigned percent = s_host->clockBatt();
+            return percent >= 100 ? 3 : percent >= 10 ? 2 : 1;
+        }
+
+        /// @return How far the clock and the signal move left for the number.
+        float PercentRoom()
+        {
+            return s_percentOn ? (float)PercentDigits() * kHudCell + kHudPercent + 8.0f : 0.0f;
+        }
+
         /// @brief LCmnHudTime: fixed cells, 24 per digit and 20 for the separator slot.
         void DrawClock(const Element &e)
         {
@@ -933,22 +966,23 @@ namespace S2Scene {
             const char *time = s_host->clockTimeStr();
             const char *half = s_host->clockAmPm();
             bool meridiem = half && (half[0] == 'A' || half[0] == 'P');
-            float x = e.x - (meridiem ? 60.0f : 10.0f);
+            const float right = e.x - PercentRoom();
+            float x = right - (meridiem ? 60.0f : 10.0f);
             for (int i = time ? (int)strlen(time) - 1 : -1; i >= 0; i--) {
                 HudCell((unsigned char)time[i], x, base, ink);
                 bool nextToSeparator = i > 0 && ((time[i] < '0' || time[i] > '9') != (time[i - 1] < '0' || time[i - 1] > '9'));
                 x -= nextToSeparator ? 22.0f : 24.0f;
             }
             if (meridiem) {
-                HudCell((unsigned char)half[0], e.x - 34.0f, base, ink);
-                HudCell('M', e.x - 12.0f, base, ink);
+                HudCell((unsigned char)half[0], right - 34.0f, base, ink);
+                HudCell('M', right - 12.0f, base, ink);
             }
         }
 
         void DrawNetwork(const Element &e)
         {
             const Rgb ink = Col(e.color), off = Col(e.color2);
-            const int x = Round(e.x / kPx), y = Round(e.y / kPx);
+            const int x = Round((e.x - PercentRoom()) / kPx), y = Round(e.y / kPx);
             if (s_host->clockPlane() > 0) {
                 Put("plane", ink, x, y);
             } else if (s_host->clockNetType() == QEXT_NET_ETHERNET) {
@@ -976,6 +1010,16 @@ namespace S2Scene {
             percent = percent > 100 ? 100 : percent;
             bool charging = s_host->clockCharging() > 0;
             int width = (int)(24u * percent + 50u) / 100;
+            if (s_percentOn) {
+                char number[8];
+                snprintf(number, sizeof(number), "%u%%", percent);
+                /* The battery's box is 80 wide, and the number ends 8 before it. */
+                float at = e.x - 40.0f - 8.0f - kHudPercent * 0.5f;
+                for (int i = (int)strlen(number) - 1; i >= 0; i--) {
+                    HudCell((unsigned char)number[i], at, Round(e.y / kPx) + 6, ink);
+                    at -= i == (int)strlen(number) - 1 ? (kHudPercent + kHudCell) * 0.5f : kHudCell;
+                }
+            }
             Put("batt", ink, x, y);
             Fill(x - 12, y - 6, width < 1 ? 1 : width, 12, Col(charging ? e.color3 : (percent <= 15 ? e.color2 : e.color)));
             if (charging) {
@@ -1214,6 +1258,13 @@ namespace S2Scene {
             bool ok = false;
             if (strncmp(a.action, "applet:", 7) == 0) {
                 ok = s_host->qextLaunchApplet(atoi(a.action + 7)) == 0;
+            } else if (strcmp(a.action, "settings") == 0 && a.spin) {
+                Play(a.decide);
+                s_spin = &a;
+                s_spinFrame = 0;
+                return;
+            } else if (strcmp(a.action, "settings") == 0) {
+                ok = S2Settings::Open(s_host);
             } else if (strcmp(a.action, "sleep") == 0) {
                 Play(a.decide);
                 s_ask = S2Dialog::Open(s_host, "HomeConfirmSleep") ? AskSleep : AskSleepNow;
@@ -1526,6 +1577,7 @@ namespace S2Scene {
         s_host = host;
         s_leave = LeaveNone;
         s_decided = 0;
+        s_spin = NULL;
         s_suspended = host->qextGameRunning() ? host->qextSuspendedTitle() : 0;
         s_playing = {};
         SetFade(s_suspended && host->gamePicture() >= 0 ? FadeHome : FadeBack);
@@ -1571,10 +1623,25 @@ namespace S2Scene {
         WatchDownloads();
         StepPlaying();
 
+        if (++s_percentAge >= kPercentRefresh) { /* the setting can turn while the menu is up */
+            s_percentAge = 0;
+            int on = 0;
+            s_percentOn = host->settingGet && host->settingGet("batteryPercentage", &on) != 0 && on != 0;
+        }
+
         for (int i = 0; i < s.elementCount; i++) {
             DrawElement(s.elements[i]);
         }
         s_decideFrame++;
+        if (s_spin) {
+            const unsigned last = (unsigned)LastFrame(s.gearFlash);
+            if (++s_spinFrame == last + 1 && !S2Settings::Open(s_host)) {
+                Play(s_sheet.invalidClip);
+                s_spin = NULL;
+            } else if (s_spinFrame > last + 1 + kSpinOverlap) {
+                s_spin = NULL;
+            }
+        }
     }
 
     void Input(const MenuHostApi *host, unsigned long long down, unsigned long long held,
@@ -1588,7 +1655,7 @@ namespace S2Scene {
             StepAsk(down, held, touches, touchCount);
             return;
         }
-        if (s_removed) {
+        if (s_removed || s_spin) {
             return;
         }
         if (s_row == RowAvatars && s_avatar >= AvatarCount()) {

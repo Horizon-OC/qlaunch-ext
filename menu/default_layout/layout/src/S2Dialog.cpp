@@ -15,12 +15,12 @@ namespace S2Dialog {
 
     namespace {
 
-        constexpr int kMaxDialogs = 64;
+        constexpr int kMaxDialogs = 80;
         constexpr int kMaxButtons = 4;
 
         /* Left and right share the bottom row; the others have a row of their own. */
         enum Kind { KindBottom, KindLeft, KindRight, KindOption, KindCheck, KindEx, KindTop };
-        enum Content { ContentText, ContentLoading, ContentProgress, ContentIcon };
+        enum Content { ContentText, ContentLoading, ContentProgress, ContentIcon, ContentNetwork };
 
         struct Button {
             char name[16];
@@ -31,16 +31,36 @@ namespace S2Dialog {
         struct Dialog {
             char name[64];
             char text[320];
-            char aside[160];
+            char aside[400];
             float textHeight; /* the text is centred in it; 0 follows the text */
             Content content;
+            bool dynamic; /* the text comes from SetMessage */
             Button buttons[kMaxButtons];
             int buttonCount;
             int defaultButton, cancelButton; /* cancel: what B presses, or -1 */
             bool cursor;                     /* false: the cursor appears with the first press */
         };
 
+        /* NetDlgCntTest: design units, x from the dialog's centre. */
+        struct Network {
+            static constexpr int kDots = 13;
+            float top, graphic, bottom; /* dialog top to the icons, icons to the text, text to the button */
+            float console, ap, internet, left, right;
+            float wiredConsole, wiredInternet, wiredRight;
+            float consoleSize, apSize, internetSize, markSize;
+            float labelY;
+            int labelSize;
+            char consoleText[32], apText[48], internetText[32];
+            float dot, dots[kDots];
+            int dotCount, dotFirst, dotStep, dotLoop;
+            int accent, main;
+            char success[96], failure[160], signIn[96], doneText[24];
+            Curve dotAlpha, dotScale, dotsOut, markAlpha, markScale;
+            Curve textOutAlpha, textOutScale, textInAlpha, textInScale, tall, textHeight;
+        };
+
         struct Screen {
+            Network net;
             int maskColor;
             char maskAlpha[24];
 
@@ -87,6 +107,7 @@ namespace S2Dialog {
         };
 
         Screen s;
+        char s_message[320];
         Sheet s_sheet = {};
         const MenuHostApi *s_host = NULL;
 
@@ -95,6 +116,11 @@ namespace S2Dialog {
         bool s_prepared = false;    /* the picture's upload was tried */
         unsigned s_frame = 0;       /* since the phase began */
         const Dialog *s_dialog = NULL, *s_next = NULL;
+        NetStage s_netStage = NetJoining;
+        bool s_netWired = false;
+        unsigned s_netFrame = 0;                               /* since the dots began */
+        unsigned s_leftFrame = 0, s_rightFrame = 0;            /* since that half changed */
+        unsigned s_resultFrame = 0;                            /* since the result came in */
         bool s_closeWanted = false;
         bool s_expect = false;      /* another dialog will follow */
         bool s_maskHeld = false;    /* this dialog replaced another one */
@@ -193,6 +219,65 @@ namespace S2Dialog {
             StrOf(d, check, "shadeAlpha", s.check.shadeAlpha, sizeof(s.check.shadeAlpha));
         }
 
+        void ReadNetwork(const JxDoc &d, int obj)
+        {
+            Network &n = s.net;
+            n.top = NumOr(d, obj, "top", 100.0f);
+            n.graphic = NumOr(d, obj, "graphic", 100.0f);
+            n.bottom = NumOr(d, obj, "bottom", 48.0f);
+            const int console = Jx::ObjGet(d, obj, "console"), ap = Jx::ObjGet(d, obj, "ap");
+            const int internet = Jx::ObjGet(d, obj, "internet"), wired = Jx::ObjGet(d, obj, "wired");
+            n.console = NumOr(d, console, "x", -366.0f);
+            n.consoleSize = NumOr(d, console, "size", 136.0f);
+            StrOf(d, console, "text", n.consoleText, sizeof(n.consoleText));
+            n.ap = NumOr(d, ap, "x", 0.0f);
+            n.apSize = NumOr(d, ap, "size", 94.0f);
+            StrOf(d, ap, "text", n.apText, sizeof(n.apText));
+            n.internet = NumOr(d, internet, "x", 366.0f);
+            n.internetSize = NumOr(d, internet, "size", 104.0f);
+            StrOf(d, internet, "text", n.internetText, sizeof(n.internetText));
+            n.left = NumOr(d, obj, "leftX", -170.0f);
+            n.right = NumOr(d, obj, "rightX", 176.0f);
+            n.wiredConsole = NumOr(d, wired, "console", -240.0f);
+            n.wiredInternet = NumOr(d, wired, "internet", 240.0f);
+            n.wiredRight = NumOr(d, wired, "right", 0.0f);
+            n.markSize = NumOr(d, obj, "markSize", 72.0f);
+            n.labelY = NumOr(d, obj, "labelY", 56.0f);
+            n.labelSize = (int)NumOr(d, obj, "labelSize", 25.0f);
+            n.accent = ColorAt(d, obj, "accent");
+            n.main = ColorAt(d, obj, "main");
+
+            const int dots = Jx::ObjGet(d, obj, "dots"), list = Jx::ObjGet(d, dots, "x");
+            n.dot = NumOr(d, dots, "size", 20.0f);
+            n.dotFirst = (int)NumOr(d, dots, "first", -15.0f);
+            n.dotStep = (int)NumOr(d, dots, "step", 4.0f);
+            n.dotLoop = (int)NumOr(d, dots, "loop", 40.0f);
+            n.dotLoop = n.dotLoop < 1 ? 1 : n.dotLoop;
+            n.dotCount = 0;
+            for (int i = 0, count = Jx::ArrSize(d, list); i < count && i < Network::kDots; i++) {
+                n.dots[n.dotCount++] = NumAt(d, Jx::ArrAt(d, list, i), 0.0f);
+            }
+
+            const int texts = Jx::ObjGet(d, obj, "texts");
+            StrOf(d, texts, "success", n.success, sizeof(n.success));
+            StrOf(d, texts, "failure", n.failure, sizeof(n.failure));
+            StrOf(d, texts, "signIn", n.signIn, sizeof(n.signIn));
+            StrOf(d, texts, "done", n.doneText, sizeof(n.doneText));
+
+            const int anims = Jx::ObjGet(d, obj, "animations");
+            ReadCurve(d, anims, "dotAlpha", n.dotAlpha);
+            ReadCurve(d, anims, "dotScale", n.dotScale);
+            ReadCurve(d, anims, "dotsOut", n.dotsOut);
+            ReadCurve(d, anims, "markAlpha", n.markAlpha);
+            ReadCurve(d, anims, "markScale", n.markScale);
+            ReadCurve(d, anims, "textOutAlpha", n.textOutAlpha);
+            ReadCurve(d, anims, "textOutScale", n.textOutScale);
+            ReadCurve(d, anims, "textInAlpha", n.textInAlpha);
+            ReadCurve(d, anims, "textInScale", n.textInScale);
+            ReadCurve(d, anims, "textHeight", n.textHeight);
+            ReadCurve(d, anims, "tall", n.tall);
+        }
+
         Kind KindOf(const char *name)
         {
             static const char *const kNames[] = { "bottom", "left", "right", "option", "check", "ex", "top" };
@@ -211,11 +296,13 @@ namespace S2Dialog {
             StrOf(d, obj, "text", out.text, sizeof(out.text));
             StrOf(d, obj, "aside", out.aside, sizeof(out.aside));
             out.textHeight = NumOr(d, obj, "textHeight", 0.0f);
+            out.dynamic = Jx::IsTrue(d, Jx::ObjGet(d, obj, "dynamic"));
             char word[16];
             StrOf(d, obj, "content", word, sizeof(word));
             out.content = strcmp(word, "loading") == 0 ? ContentLoading
                           : strcmp(word, "progress") == 0 ? ContentProgress
-                          : strcmp(word, "icon") == 0 ? ContentIcon : ContentText;
+                          : strcmp(word, "icon") == 0 ? ContentIcon
+                          : strcmp(word, "network") == 0 ? ContentNetwork : ContentText;
             const int cursor = Jx::ObjGet(d, obj, "cursor");
             out.cursor = cursor < 0 || Jx::IsTrue(d, cursor);
 
@@ -276,6 +363,8 @@ namespace S2Dialog {
                     StrOf(d, entry, "alpha", s.maskAlpha, sizeof(s.maskAlpha));
                 } else if (strcmp(type, "dialog") == 0) {
                     ReadWindow(d, entry);
+                } else if (strcmp(type, "network") == 0) {
+                    ReadNetwork(d, entry);
                 }
             }
             const int list = Jx::ObjGet(d, 0, "dialogs");
@@ -404,14 +493,148 @@ namespace S2Dialog {
                 return DrawIconText(dialog, y, draw);
             }
             const float left = s.x - s.textWidth * 0.5f;
+            const char *const body = dialog.dynamic ? s_message : dialog.text;
             float height = 0.0f;
             if (dialog.textHeight > 0.0f) {
-                height = Paragraph(s.textSize, dialog.text, left, y, s.textWidth, Col(s.textColor), false);
+                height = Paragraph(s.textSize, body, left, y, s.textWidth, Col(s.textColor), false);
                 y += (dialog.textHeight - height) * 0.5f;
             }
-            height = Paragraph(s.textSize, dialog.text, left, y, s.textWidth, Col(s.textColor), draw, true);
+            height = Paragraph(s.textSize, body, left, y, s.textWidth, Col(s.textColor), draw, true);
             height += Paragraph(s.asideSize, dialog.aside, left, y + height, s.textWidth, Col(s.asideColor), draw, true);
             return dialog.textHeight > height ? dialog.textHeight : height;
+        }
+
+        /* ---- the connecting dialog ---- */
+
+        bool NetDone() { return s_netStage != NetJoining && s_netStage != NetTesting; }
+
+        const char *NetResult()
+        {
+            return s_netStage == NetSuccess ? s.net.success : s_netStage == NetNeedsSignIn ? s.net.signIn : s.net.failure;
+        }
+
+        /* The text area grows for a result that wraps (ScaleMargin). */
+        float NetTextHeight()
+        {
+            const float low = Eval(s.net.textHeight, 0.0f, 140.0f);
+            if (!NetDone() ||
+                Paragraph(s.textSize, NetResult(), 0.0f, 0.0f, s.textWidth, Col(s.textColor), false) <
+                    (float)s.textSize * kLineHeight * 1.5f) {
+                return low;
+            }
+            return Eval(s.net.tall, (float)s_resultFrame, low);
+        }
+
+        void DrawMark(const char *name, float centerX, float centerY, Rgb c, float scale = 1.0f)
+        {
+            const Sprite *sp = Find(name);
+            if (!sp) {
+                return;
+            }
+            const int x = Round(centerX / kPx), y = Round(centerY / kPx);
+            SetZoom(scale, (float)x, (float)y);
+            Blit(x - sp->w / 2, y - sp->h / 2, sp->w, sp->h, sp->x, sp->y, sp->w, sp->h, c, 1.0f);
+            SetZoom(1.0f);
+        }
+
+        void DrawDots(float centerX, float centerY, float opacity)
+        {
+            const Network &n = s.net;
+            const Sprite *dot = Find("net_dot");
+            if (!dot) {
+                return;
+            }
+            float peak = 0.0f;
+            for (int i = 0; i < n.dotScale.count; i++) {
+                peak = fmaxf(peak, n.dotScale.keys[i].value);
+            }
+            const float frame = (float)(s_netFrame % (unsigned)n.dotLoop);
+            for (int i = 0; i < n.dotCount; i++) {
+                const float t = frame - (float)(n.dotFirst + i * n.dotStep);
+                if (t <= 0.0f || t >= LastFrame(n.dotAlpha)) {
+                    continue;
+                }
+                const float zoom = peak > 0.0f ? Eval(n.dotScale, t, 0.0f) / peak : 1.0f;
+                const int x = Round((centerX + n.dots[i]) / kPx), y = Round(centerY / kPx);
+                SetOpacity(opacity * Clamp01(Eval(n.dotAlpha, t, 0.0f)));
+                SetZoom(zoom, (float)x, (float)y);
+                Blit(x - dot->w / 2, y - dot->h / 2, dot->w, dot->h, dot->x, dot->y, dot->w, dot->h, Col(n.accent), 1.0f);
+                SetZoom(1.0f);
+            }
+            SetOpacity(opacity);
+        }
+
+        /* One half of the way: moving dots, then a check or a cross. */
+        void DrawSegment(float centerX, float centerY, bool done, bool failed, unsigned since, float opacity)
+        {
+            const Network &n = s.net;
+            const float dots = done || failed ? Clamp01(Eval(n.dotsOut, (float)since, 0.0f)) : 1.0f;
+            if (dots > 0.0f) {
+                DrawDots(centerX, centerY, opacity * dots);
+            }
+            if (done || failed) {
+                SetOpacity(opacity * Clamp01(Eval(n.markAlpha, (float)since, 1.0f)));
+                DrawMark(done ? "net_check" : "net_ng", centerX, centerY, Col(done ? n.accent : n.main),
+                         Eval(n.markScale, (float)since, 1.0f));
+                SetOpacity(opacity);
+            }
+        }
+
+        void DrawStation(const char *sprite, const char *label, float centerX, float centerY, int color)
+        {
+            DrawMark(sprite, centerX, centerY, Col(color));
+            UiLine(s.net.labelSize, label, floorf(centerX - UiWidth(s.net.labelSize, label) * 0.5f),
+                   centerY + s.net.labelY, Col(color));
+        }
+
+        void DrawNetworkText(const char *text, float centerY, float alpha, float scale, float opacity)
+        {
+            if (alpha <= 0.0f) {
+                return;
+            }
+            const float left = s.x - s.textWidth * 0.5f;
+            const float height = Paragraph(s.textSize, text, left, 0.0f, s.textWidth, Col(s.textColor), false);
+            SetOpacity(opacity * Clamp01(alpha));
+            SetZoom(scale, floorf(s.x / kPx), floorf(centerY / kPx));
+            Paragraph(s.textSize, text, left, centerY - height * 0.5f, s.textWidth, Col(s.textColor), true, true);
+            SetZoom(1.0f);
+            SetOpacity(opacity);
+        }
+
+        void DrawNetwork(const Dialog &dialog, float top, float opacity)
+        {
+            const Network &n = s.net;
+            const float y = top + n.top;
+            const bool linked = s_netStage != NetJoining && s_netStage != NetJoinFailed;
+            const bool online = s_netStage == NetSuccess;
+            const bool offline = s_netStage == NetTestFailed || s_netStage == NetNeedsSignIn;
+
+            DrawStation("net_console", n.consoleText, s.x + (s_netWired ? n.wiredConsole : n.console), y, n.accent);
+            if (!s_netWired) {
+                DrawSegment(s.x + n.left, y, linked, s_netStage == NetJoinFailed, s_leftFrame, opacity);
+                DrawStation("net_ap", n.apText, s.x + n.ap, y, linked && s_leftFrame >= 1 ? n.accent : n.main);
+                if (linked) {
+                    DrawSegment(s.x + n.right, y, online, offline, s_rightFrame, opacity);
+                }
+            } else {
+                /* The one segment runs through joining and testing. */
+                DrawSegment(s.x + n.wiredRight, y, online, offline || s_netStage == NetJoinFailed, s_rightFrame, opacity);
+            }
+            DrawStation("net_internet", n.internetText, s.x + (s_netWired ? n.wiredInternet : n.internet), y,
+                        online && s_rightFrame >= 1 ? n.accent : n.main);
+
+            const float middle = y + n.graphic + NetTextHeight() * 0.5f, t = (float)s_resultFrame;
+            if (!NetDone()) {
+                DrawNetworkText(dialog.text, middle, 1.0f, 1.0f, opacity);
+            } else {
+                DrawNetworkText(dialog.text, middle, Eval(n.textOutAlpha, t, 0.0f), Eval(n.textOutScale, t, 1.0f), opacity);
+                DrawNetworkText(NetResult(), middle, Eval(n.textInAlpha, t, 1.0f), Eval(n.textInScale, t, 1.0f), opacity);
+            }
+        }
+
+        const char *ButtonText(const Button &button)
+        {
+            return s_dialog && s_dialog->content == ContentNetwork && NetDone() ? s.net.doneText : button.text;
         }
 
         float ContentHeight(const Dialog &dialog)
@@ -458,6 +681,9 @@ namespace S2Dialog {
 
         float Height(const Dialog &dialog)
         {
+            if (dialog.content == ContentNetwork) {
+                return s.net.top + s.net.graphic + NetTextHeight() + s.net.bottom + ButtonsHeight(dialog);
+            }
             const float extra = HasEx(dialog) ? s.ex.contentMargin : 0.0f;
             const float height = extra + ContentHeight(dialog) + 2.0f * s.margin + ButtonsHeight(dialog);
             return height < s.minHeight ? s.minHeight : (height > s.maxHeight ? s.maxHeight : height);
@@ -608,12 +834,13 @@ namespace S2Dialog {
             const float left = (float)b.x * kPx, top = s.y + Height(dialog) * 0.5f - ButtonsHeight(dialog, index);
             const float middle = button.kind == KindEx ? top + s.ex.above + s.ex.h * 0.5f
                                  : top + (button.kind == KindOption ? s.optionHeight : s.buttonHeight) * 0.5f;
-            const float width = UiWidth(size, button.text), mark = button.kind == KindCheck ? s.check.size + s.check.gap : 0.0f;
+            const char *const label = ButtonText(button);
+            const float width = UiWidth(size, label), mark = button.kind == KindCheck ? s.check.size + s.check.gap : 0.0f;
             const float x = floorf(left + ((float)b.w * kPx - width - mark) * 0.5f);
             if (button.kind == KindCheck) {
                 DrawCheck(x, middle, opacity);
             }
-            UiLine(size, button.text, x + mark, middle, Col(s.buttonColor));
+            UiLine(size, label, x + mark, middle, Col(s.buttonColor));
         }
 
         void DrawCursor(const Dialog &dialog, int index, float opacity)
@@ -655,7 +882,11 @@ namespace S2Dialog {
             const float inner = opacity * Fade(s.content), extra = HasEx(dialog) ? s.ex.contentMargin : 0.0f;
             SetOpacity(inner);
             float y = top + extra + (height - extra - ButtonsHeight(dialog) - ContentHeight(dialog)) * 0.5f;
-            y += DrawTexts(dialog, y, true);
+            if (dialog.content == ContentNetwork) {
+                DrawNetwork(dialog, top, inner);
+            } else {
+                y += DrawTexts(dialog, y, true);
+            }
             if (dialog.content == ContentLoading) {
                 SetOpacity(s_phase == PhaseOpen ? inner * Clamp01(Eval(s.loading, (float)s_frame, 1.0f)) : inner);
                 DrawLoading("load", s.x, y + s.loadingGap + s.loadingSize * 0.5f);
@@ -788,9 +1019,35 @@ namespace S2Dialog {
         s_progress = { percent, status, minutes };
     }
 
+    void ResetNetwork(bool wired)
+    {
+        s_netStage = NetJoining;
+        s_netWired = wired;
+        s_netFrame = s_leftFrame = s_rightFrame = s_resultFrame = 0;
+    }
+
+    void SetNetwork(NetStage stage)
+    {
+        const bool wasLinked = s_netStage != NetJoining && s_netStage != NetJoinFailed;
+        const bool linked = stage != NetJoining && stage != NetJoinFailed;
+        const bool wasDone = NetDone();
+        s_netStage = stage;
+        if (linked != wasLinked || stage == NetJoinFailed) {
+            s_leftFrame = 0;
+        }
+        if (NetDone() && !wasDone) {
+            s_rightFrame = s_resultFrame = 0;
+        }
+    }
+
     void SetTitle(u64 titleId)
     {
         s_title = titleId;
+    }
+
+    void SetMessage(const char *text)
+    {
+        snprintf(s_message, sizeof(s_message), "%s", text);
     }
 
     bool Checked()
@@ -845,6 +1102,10 @@ namespace S2Dialog {
         s_checkFrame++;
         s_statusFrame++;
         s_iconFrame++;
+        s_netFrame++;
+        s_leftFrame++;
+        s_rightFrame++;
+        s_resultFrame++;
         if (s_phase == PhaseOpen && s_closeWanted && s_pressed < 0 && Opened()) {
             StartClosing();
         } else if (s_phase == PhaseClosing && (float)s_frame >= Longest(s.mask.out, s.box.out, s.content.out)) {
@@ -885,8 +1146,9 @@ namespace S2Dialog {
             if (button.kind == KindCheck) {
                 return NULL;
             }
+            const bool done = s_dialog->content == ContentNetwork && NetDone();
             StartClosing();
-            return button.name;
+            return done ? "ok" : button.name;
         }
         if (s_closeWanted || s_dialog->buttonCount == 0) {
             return NULL;
