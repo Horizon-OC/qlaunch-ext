@@ -69,7 +69,7 @@ namespace S2Document {
         int s_lineCount = 0;
 
         struct Value { bool shown, present; char text[32]; } s_values[kMaxRows];
-        unsigned s_age = 0;
+        Frames s_age = 0;
 
         int s_slot = -1; /* kept: freed slot numbers are never used again */
         int s_imageW = 0, s_imageH = 0;
@@ -78,7 +78,7 @@ namespace S2Document {
         S2List::Drag s_drag; /* a finger on the page */
         float s_dx = 0.0f;
         S2Motion::Motion s_motion = {};
-        unsigned s_changeFrame = 0;
+        Frames s_changeFrame = 0;
         bool s_leaving = false, s_left = false;
 
         /* ---- loading ---- */

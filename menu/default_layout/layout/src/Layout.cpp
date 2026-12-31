@@ -53,6 +53,7 @@ extern "C" {
 
     QLAUNCH_HOOK void LayoutDraw(const MenuHostApi *hostApi)
     {
+        FrameClock::SetStep(hostApi->frameStep());
         S2Scene::Draw(hostApi, S2Options::IsOpen() || S2Settings::IsOpen(), S2Dialog::IsOpen() || S2Users::IsActive());
         S2Options::Draw(hostApi);
         S2Settings::Draw(hostApi);
@@ -65,6 +66,7 @@ extern "C" {
     QLAUNCH_HOOK void LayoutInput(const MenuHostApi *hostApi, unsigned long long buttonsDown,
                                   unsigned long long buttonsHeld, const LayoutTouch *touches, int touchCount)
     {
+        FrameClock::SetStep(hostApi->frameStep());
         for (int i = 0; touches && i < touchCount; i++) {
             S2Kit::Finger(touches[i]);
         }

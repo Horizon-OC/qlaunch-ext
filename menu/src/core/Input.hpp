@@ -4,6 +4,7 @@
 
 #pragma once
 #include <switch.h>
+#include "Frames.hpp"
 
 /// @brief Tunables for key-repeat behaviour.
 struct RepeatSpec {
@@ -13,7 +14,7 @@ struct RepeatSpec {
 
 /// @brief Tiny state machine for directional key repeat.
 struct InputRepeat {
-    unsigned counter;
+    Frames counter;
 
     /// @brief Reset the repeat counter.
     void Reset()
@@ -38,7 +39,7 @@ struct InputRepeat {
         if (heldDirections) {
             counter++;
 
-            if (counter > repeatSpec.holdFrames && (counter % repeatSpec.period) == 0) {
+            if (counter > repeatSpec.holdFrames && counter.Every((float)repeatSpec.period)) {
                 buttonsDown |= heldDirections;
             }
         } else {

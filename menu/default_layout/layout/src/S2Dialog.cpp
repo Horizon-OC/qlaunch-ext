@@ -114,38 +114,38 @@ namespace S2Dialog {
         enum Phase { PhaseClosed, PhaseOpen, PhaseClosing };
         Phase s_phase = PhaseClosed;
         bool s_prepared = false;    /* the picture's upload was tried */
-        unsigned s_frame = 0;       /* since the phase began */
+        Frames s_frame = 0;       /* since the phase began */
         const Dialog *s_dialog = NULL, *s_next = NULL;
         NetStage s_netStage = NetJoining;
         bool s_netWired = false;
-        unsigned s_netFrame = 0;                               /* since the dots began */
-        unsigned s_leftFrame = 0, s_rightFrame = 0;            /* since that half changed */
-        unsigned s_resultFrame = 0;                            /* since the result came in */
+        Frames s_netFrame = 0;                               /* since the dots began */
+        Frames s_leftFrame = 0, s_rightFrame = 0;            /* since that half changed */
+        Frames s_resultFrame = 0;                            /* since the result came in */
         bool s_closeWanted = false;
         bool s_expect = false;      /* another dialog will follow */
         bool s_maskHeld = false;    /* this dialog replaced another one */
         int s_focus = -1;           /* button with the cursor */
         int s_last = -1;            /* the one that had it before */
         int s_column = 0;           /* kind of the last button in the bottom row */
-        unsigned s_cursorFrame = 0; /* since that changed */
+        Frames s_cursorFrame = 0; /* since that changed */
         int s_pressed = -1;
-        unsigned s_decideFrame = 0;
+        Frames s_decideFrame = 0;
         bool s_checked = false;
-        unsigned s_checkFrame = 0;
+        Frames s_checkFrame = 0;
 
         struct Progress { float percent; Status status; int minutes; };
         Progress s_progress = { 0.0f, StatusNone, 0 };
         u64 s_title = 0; /* whose icon is shown */
         Status s_status = StatusNone, s_oldStatus = StatusNone; /* text on screen, and the one that fades out */
-        unsigned s_statusFrame = 0;
+        Frames s_statusFrame = 0;
         bool s_icon = true;
-        unsigned s_iconFrame = 0;
+        Frames s_iconFrame = 0;
         bool s_touching = false;
         int s_touched = -1; /* button under the last touch */
         int s_finger = 0;
-        unsigned s_touchFrame = 0;
+        Frames s_touchFrame = 0;
         int s_limitX = 0, s_limitY = 0; /* direction of the bounce */
-        unsigned s_limitFrame = 0;
+        Frames s_limitFrame = 0;
 
         /* ---- loading ---- */
 
@@ -551,7 +551,7 @@ namespace S2Dialog {
             for (int i = 0; i < n.dotScale.count; i++) {
                 peak = fmaxf(peak, n.dotScale.keys[i].value);
             }
-            const float frame = (float)(s_netFrame % (unsigned)n.dotLoop);
+            const float frame = fmodf(s_netFrame, (float)n.dotLoop);
             for (int i = 0; i < n.dotCount; i++) {
                 const float t = frame - (float)(n.dotFirst + i * n.dotStep);
                 if (t <= 0.0f || t >= LastFrame(n.dotAlpha)) {
@@ -568,7 +568,7 @@ namespace S2Dialog {
         }
 
         /* One half of the way: moving dots, then a check or a cross. */
-        void DrawSegment(float centerX, float centerY, bool done, bool failed, unsigned since, float opacity)
+        void DrawSegment(float centerX, float centerY, bool done, bool failed, float since, float opacity)
         {
             const Network &n = s.net;
             const float dots = done || failed ? Clamp01(Eval(n.dotsOut, (float)since, 0.0f)) : 1.0f;
@@ -708,7 +708,7 @@ namespace S2Dialog {
         void DrawLoading(const char *prefix, float centerX, float centerY)
         {
             const int half = s.loadingFrames / 2 > 0 ? s.loadingFrames / 2 : 1;
-            const int step = (int)(s_frame % (unsigned)(2 * half));
+            const int step = (int)fmodf(s_frame, (float)(2 * half));
             char name[20];
             snprintf(name, sizeof(name), "%s_%02d", prefix, step % half);
             const Sprite *sp = Find(name);
@@ -1129,7 +1129,7 @@ namespace S2Dialog {
                 return;
             }
         }
-        if (s_phase == PhaseOpen && s_frame == s.openDelay) {
+        if (s_phase == PhaseOpen && s_frame.Passed((float)s.openDelay)) {
             Play(s.openClip);
         }
 

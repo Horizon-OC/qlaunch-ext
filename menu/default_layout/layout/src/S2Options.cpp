@@ -116,7 +116,7 @@ namespace S2Options {
 
         enum Phase { PhaseClosed, PhaseOpen, PhaseClosing };
         Phase s_phase = PhaseClosed;
-        unsigned s_frame = 0; /* since the phase began */
+        Frames s_frame = 0; /* since the phase began */
         u64 s_title = 0;
         bool s_detailsRead = false;
         bool s_prepared = false; /* the picture's upload was tried */
@@ -131,19 +131,19 @@ namespace S2Options {
         bool Same(Button a, Button b) { return a.page == b.page && a.item == b.item; }
 
         /* Running animations; every count is frames since the start. */
-        unsigned s_cursorFrame = 0;
-        struct Leaving { Button button; unsigned frame; } s_leaving[kMaxLeaving]; /* the cursor left these */
+        Frames s_cursorFrame = 0;
+        struct Leaving { Button button; Frames frame; } s_leaving[kMaxLeaving]; /* the cursor left these */
         int s_oldPage = -1; /* page before the last change */
-        unsigned s_pageFrame = 0;
+        Frames s_pageFrame = 0;
         Button s_decided = kNoButton;
-        unsigned s_decideFrame = 0;
+        Frames s_decideFrame = 0;
         bool s_acting = false; /* the pressed button acts when its highlight has ended */
         Button s_touched = kNoButton;
-        unsigned s_touchFrame = 0;
+        Frames s_touchFrame = 0;
         bool s_touching = false;
         int s_finger = 0;
         int s_limitX = 0, s_limitY = 0; /* direction of the bounce */
-        unsigned s_limitFrame = 0;
+        Frames s_limitFrame = 0;
 
         /* Software updates; the values are described in Qext.hpp. */
         constexpr int kStateMask = 0xF, kStateWaitCommit = 0x10, kStateNeedSystem = 0x20;
@@ -155,22 +155,22 @@ namespace S2Options {
         int s_state = -1;          /* last state of the title, -1 when it cannot be updated */
         int s_shown = 0;           /* state the page shows */
         bool s_changing = false;   /* the page goes from s_shown to s_state */
-        unsigned s_changeFrame = 0;
-        unsigned s_stateAge = 0;   /* frames since s_state was read */
+        Frames s_changeFrame = 0;
+        Frames s_stateAge = 0;   /* frames since s_state was read */
         bool s_covered = false;    /* a dialog has the cursor */
 
         constexpr unsigned kInstalledPeriod = 30;
         bool s_installed = false;  /* what the pages show */
         bool s_swapping = false;   /* their items go from s_installed to the opposite and come in again */
         bool s_swapped = false;    /* the second half of that */
-        unsigned s_swapFrame = 0;
-        unsigned s_installedAge = 0;
+        Frames s_swapFrame = 0;
+        Frames s_installedAge = 0;
 
         /* Documents of the title, in the order of qextOpenLegal. */
         constexpr const char *kLegal[] = { "important", "ipnotices", "support" };
         enum FaderStep { FaderIdle, FaderIn, FaderOut };
         FaderStep s_fader = FaderIdle;
-        unsigned s_faderFrame = 0;
+        Frames s_faderFrame = 0;
         constexpr int kTransfer = 3;
         int s_behind = -1;         /* what opens after FaderIn: index in kLegal, or kTransfer */
         bool s_hasData = false;    /* there is something to delete */

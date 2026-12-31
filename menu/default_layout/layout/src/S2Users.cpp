@@ -53,15 +53,15 @@ namespace S2Users {
         enum Phase { PhaseClosed, PhaseOpen, PhaseDeciding, PhaseClosing };
         Phase s_phase = PhaseClosed;
         bool s_prepared = false;
-        unsigned s_frame = 0;       /* since the phase began */
+        Frames s_frame = 0;       /* since the phase began */
         bool s_canSkip = false;
         int s_focus = 0;            /* the user with the cursor; Count() is "add", kSkip the skip button */
         int s_last = -1;            /* the one that had it before */
         int s_column = 0;           /* the user to go back to from the skip button */
-        unsigned s_cursorFrame = 0;
+        Frames s_cursorFrame = 0;
         int s_pressed = -1;
         int s_result = Cancelled;
-        unsigned s_held = 0;        /* frames a direction has been down */
+        Frames s_held = 0;        /* frames a direction has been down */
         float s_scroll = 0.0f, s_wait = 0.0f;
 
         bool ReadScreen(const JxDoc &d)
@@ -299,9 +299,9 @@ namespace S2Users {
             float offset = 0.0f;
             if (index == s_focus) {
                 if (s_wait > 0.0f) {
-                    s_wait -= 1.0f;
+                    s_wait -= FrameClock::Step();
                 } else {
-                    s_scroll += s.scrollSpeed;
+                    s_scroll += s.scrollSpeed * FrameClock::Step();
                     if (s_scroll > width + s.scrollGap) {
                         s_scroll = 0.0f;
                         s_wait = s.scrollDelay;
@@ -530,8 +530,12 @@ namespace S2Users {
             Focus(Last()); /* the list changed */
         }
         const unsigned long long left = HidNpadButton_AnyLeft, rightKey = HidNpadButton_AnyRight;
-        s_held = (held & (left | rightKey)) != 0 ? s_held + 1 : 0;
-        const bool repeat = s_held > kRepeatDelay && (s_held - kRepeatDelay) % kRepeatPeriod == 0;
+        if ((held & (left | rightKey)) != 0) {
+            ++s_held;
+        } else {
+            s_held = 0;
+        }
+        const bool repeat = s_held > kRepeatDelay && s_held.Every((float)kRepeatPeriod, (float)kRepeatDelay);
         const unsigned long long moves = down | (repeat ? held : 0);
 
         const float upper = -Raise();

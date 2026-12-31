@@ -7,6 +7,7 @@
 #include "Font.hpp"
 #include "Icons.hpp"
 #include "Theme.hpp"
+#include "Frames.hpp"
 #include "LayoutMod.hpp"
 #include "Packs.hpp"
 #include "Touch.hpp"
@@ -33,6 +34,8 @@ namespace App {
             PadState pad;
             bool padReady;
             unsigned tick;
+            u64 lastTick;   /* system ticks at the last loop, or 0 */
+            double seconds; /* the loop has run for */
             int syncedSel, syncedCount; /* state at the last icon sync */
             int hold;         /* HoldTitles */
             bool missed;      /* a refresh was due while the list was held */
@@ -98,6 +101,25 @@ namespace App {
         }
 
         /// @brief Follow the system's light or dark setting.
+        /* Measure the loop. It runs once a screen refresh, so a time near a panel's rate is that rate:
+           the jitter would leave animations a frame short. */
+        void StepClock()
+        {
+            const u64 now = armGetSystemTick();
+            float step = s_state.lastTick ? (float)armTicksToNs(now - s_state.lastTick) * (60.0f / 1e9f) : 1.0f;
+            s_state.lastTick = now;
+            static const float kRates[] = { 0.5f, 2.0f / 3.0f, 1.0f }; /* 120, 90, 60 Hz */
+            for (const float rate : kRates) {
+                if (step > rate * 0.92f && step < rate * 1.08f) {
+                    step = rate;
+                }
+            }
+            /* After a stall, as when software was in front, animations carry on instead of jumping. */
+            step = step > 2.0f ? 1.0f : step;
+            FrameClock::SetStep(step);
+            s_state.seconds += step / 60.0;
+        }
+
         void RefreshTheme()
         {
             if (Theme::Refresh()) {
@@ -213,6 +235,8 @@ namespace App {
 
         s_state.sel = 0;
         s_state.tick = 0;
+        s_state.lastTick = 0;
+        s_state.seconds = 0.0;
         s_state.away = false;
         s_state.hold = 0;
         s_state.missed = false;
@@ -286,6 +310,7 @@ namespace App {
             return;
         }
 
+        StepClock();
         padUpdate(&s_state.pad);
         const u64 buttonsDown = padGetButtonsDown(&s_state.pad);
         const u64 buttonsHeld = padGetButtons(&s_state.pad);
@@ -377,7 +402,7 @@ namespace App {
 
     float Time()
     {
-        return (float)s_state.tick / 60.0f;
+        return (float)s_state.seconds;
     }
 
 } /* namespace App */

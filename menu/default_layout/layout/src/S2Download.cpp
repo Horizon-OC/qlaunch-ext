@@ -6,6 +6,7 @@
 #include "S2Rights.hpp"
 #include "MenuHost.hpp"
 #include <string.h>
+#include "Frames.hpp"
 
 namespace S2Download {
 
@@ -37,10 +38,10 @@ namespace S2Download {
 
         const MenuHostApi *s_host = NULL;
         Step s_step = StepIdle;
-        unsigned s_frame = 0; /* since the step began */
+        Frames s_frame = 0; /* since the step began */
         unsigned long long s_title = 0;
         QextDownload s_view = {};
-        unsigned s_doneFrame = 0; /* since the download was done, 0 before */
+        Frames s_doneFrame = 0; /* since the download was done, 0 before */
         int s_task = 0;
         bool s_started = false; /* the job runs */
 
@@ -152,7 +153,7 @@ namespace S2Download {
                 }
                 return;
             }
-            if (s_frame % kRefreshFrames != 0) {
+            if (!s_frame.Every((float)kRefreshFrames)) {
                 return;
             }
             const int installing = s_view.installing;
@@ -279,7 +280,7 @@ namespace S2Download {
             if (state != kJobRunning) {
                 Show(StepConfirm, state == kJobSeveral ? "AlcDownloadApplicationCancelDownloadMulti"
                                                        : "AlcDownloadApplicationCancelDownload");
-            } else if (s_frame == kPatienceFrames) {
+            } else if (s_frame.Passed((float)kPatienceFrames)) {
                 S2Dialog::Open(host, "AlcDownloadApplicationWaitCheckDlTask");
             }
             break;

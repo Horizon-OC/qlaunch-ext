@@ -45,7 +45,7 @@ namespace S2DateTime {
         bool s_sync = false;
         char s_zoneName[64];
         char s_date[48];
-        unsigned s_age = 0;
+        Frames s_age = 0;
 
         /* The list. */
         int s_choice = 0, s_current = -1;
@@ -63,7 +63,7 @@ namespace S2DateTime {
 
         /* The digit roll and the flash of an arrow, per column. */
         struct Roll { InOut alpha, scale, shift; } s_rollUp = {}, s_rollDown = {}; /* in: coming, out: going */
-        struct Turned { unsigned frame; int by; bool repeat; char old[8]; } s_turned[kFields];
+        struct Turned { Frames frame; int by; bool repeat; char old[8]; } s_turned[kFields];
         float s_arrowFrames = 5.0f, s_arrowRepeatFrames = 8.0f, s_arrowLight = 0.14f;
 
         /* The cursor. A button is its row, zone or column of the view it is in. */
@@ -77,7 +77,7 @@ namespace S2DateTime {
         float s_switchFrames = 0.0f;
         enum Change { Idle, Leave, Enter };
         Change s_change = Enter;
-        unsigned s_changeFrame = 0, s_toggleFrame = 0;
+        Frames s_changeFrame = 0, s_toggleFrame = 0;
         View s_next = ViewMain;
         bool s_closing = false, s_left = false;
         float s_base = 1.0f, s_opacity = 1.0f, s_dx = 0.0f; /* what is drawn with */

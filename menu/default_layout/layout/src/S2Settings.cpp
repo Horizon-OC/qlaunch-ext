@@ -164,13 +164,13 @@ namespace S2Settings {
 
         enum Phase { PhaseClosed, PhaseOpen, PhaseClosing };
         Phase s_phase = PhaseClosed;
-        unsigned s_frame = 0;
+        Frames s_frame = 0;
         bool s_prepared = false;
         int s_page = 0;
         /* The category, row and scroll a sub-page was opened from; s_parent is -1 on a category. */
         int s_parent = -1, s_parentFocus = -1;
         float s_parentScroll = 0.0f, s_contentX = 0.0f, s_contentW = 0.0f;
-        unsigned s_subFrame = 0;
+        Frames s_subFrame = 0;
         int s_focus = -1; /* row with the cursor, or -1 while it is in the categories */
         bool s_sliding = false;
         InputRepeat s_repeat = {};
@@ -180,30 +180,30 @@ namespace S2Settings {
             bool known;      /* the system answered */
             int value;
             char text[320];  /* value of a row, or an aside with its values filled in */
-            unsigned frame;  /* since a toggle turned */
+            Frames frame;  /* since a toggle turned */
             bool shown, disabled;
-            unsigned showFrame; /* since it came up or went */
+            Frames showFrame; /* since it came up or went */
         } s_state[kMaxRows];
-        unsigned s_stateAge = 0;
+        Frames s_stateAge = 0;
 
         struct Button { int page, row; };
         constexpr Button kNoButton = { -1, -1 };
         bool Same(Button a, Button b) { return a.page == b.page && a.row == b.row; }
 
-        unsigned s_cursorFrame = 0;
-        struct Leaving { Button button; unsigned frame; } s_leaving[kMaxLeaving];
+        Frames s_cursorFrame = 0;
+        struct Leaving { Button button; Frames frame; } s_leaving[kMaxLeaving];
         int s_oldPage = -1;
-        unsigned s_pageFrame = 0;
+        Frames s_pageFrame = 0;
         Button s_decided = kNoButton;
-        unsigned s_decideFrame = 0;
+        Frames s_decideFrame = 0;
         bool s_acting = false; /* the pressed button acts when its highlight has ended */
         Button s_touched = kNoButton;
-        unsigned s_touchFrame = 0;
+        Frames s_touchFrame = 0;
         bool s_touching = false;
         S2List::Drag s_drag; /* a finger on the nav column or the content */
         bool s_dragNav = false;
         int s_limitX = 0, s_limitY = 0;
-        unsigned s_limitFrame = 0;
+        Frames s_limitFrame = 0;
 
         float s_scroll = 0.0f, s_navScroll = 0.0f;
         S2List::Glide s_glide; /* a held direction over the page */
@@ -214,13 +214,13 @@ namespace S2Settings {
 
         enum FaderStep { FaderIdle, FaderIn, FaderOut };
         FaderStep s_fader = FaderIdle;
-        unsigned s_faderFrame = 0;
+        Frames s_faderFrame = 0;
         int s_applet = -1;    /* what opens after FaderIn */
 
         /// A page of S2Document over the categories: they fade out, it comes in, and back.
         enum DocStep { DocNone, DocIn, DocOut };
         DocStep s_doc = DocNone;
-        unsigned s_docFrame = 0;
+        Frames s_docFrame = 0;
 
         /// A toggle that waits for its dialog.
         int s_pending = -1;
@@ -639,7 +639,7 @@ namespace S2Settings {
             if (state.known && value != state.value) {
                 state.value = value;
                 /* A switch slides when it changes in view. A row just brought up is already set. */
-                state.frame = row.showIf[0] && state.showFrame == 0 ? 1000 : 0;
+                state.frame = row.showIf[0] && state.showFrame <= 0.0f ? 1000 : 0;
             }
         }
 

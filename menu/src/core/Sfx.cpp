@@ -2,6 +2,7 @@
 /* Licensed under the GPLv2         */
 /* Pain... and suffering.           */
 
+#include "Frames.hpp"
 #include "Sfx.hpp"
 #include "Json.hpp"
 #include "Qext.hpp"
@@ -96,7 +97,7 @@ namespace Sfx {
         struct Pending {
             int slot;
             float pitch;
-            unsigned framesLeft;
+            float framesLeft;
             bool on;
         };
 
@@ -547,7 +548,7 @@ namespace Sfx {
                 if (!s_pending[i].on) {
                     s_pending[i].slot = slot;
                     s_pending[i].pitch = pitch;
-                    s_pending[i].framesLeft = (unsigned)delayFrames;
+                    s_pending[i].framesLeft = (float)delayFrames;
                     s_pending[i].on = true;
                     return;
                 }
@@ -555,7 +556,7 @@ namespace Sfx {
             logging::LogLine("[sfx] delayed queue full, dropped '%s'", s_registry[slot].id);
         }
 
-        /// @brief Count delayed starts down by one frame and start those that are due.
+        /// @brief Count delayed starts down by the time passed and start those that are due.
         /// A delay of N starts on the Nth Tick() after it was queued.
         void AdvancePending()
         {
@@ -563,8 +564,8 @@ namespace Sfx {
                 Pending &p = s_pending[i];
                 if (!p.on)
                     continue;
-                if (p.framesLeft > 1) {
-                    p.framesLeft--;
+                if (p.framesLeft > 1.0f + 0.001f) {
+                    p.framesLeft -= FrameClock::Step();
                     continue;
                 }
                 p.on = false;
@@ -982,6 +983,13 @@ namespace Sfx {
 
         AdvancePending();
 
+        /* A mix of one 60 Hz frame. A faster loop finds the queue full some of the time, and then nothing
+           is mixed: what is mixed and not queued would be skipped over. */
+        const int tickBytes = kFramesPerTick * kOutCh * (int)sizeof(short);
+        if (SDL_GetAudioStreamQueued(s_audioStream) >= kQueueTicks * tickBytes) {
+            return;
+        }
+
         short *dst = s_mixBuffer;
 
         if (s_videoMode) {
@@ -1012,32 +1020,26 @@ namespace Sfx {
             MixVoices(dst);
         }
 
-        const int tickBytes = kFramesPerTick * kOutCh * (int)sizeof(short);
-
-        if (SDL_GetAudioStreamQueued(s_audioStream) < kQueueTicks * tickBytes) {
-            if (SDL_PutAudioStreamData(s_audioStream, dst, tickBytes)) {
-                s_appendCount++;
-            } else {
-                s_appendFailCount++;
-                /* Reopen audio device if it was lost (e.g. after game exit). */
-                if (s_appendFailCount > 10) {
-                    SDL_DestroyAudioStream(s_audioStream);
-                    s_audioStream = 0;
-                    SDL_AudioSpec spec;
-                    spec.format = SDL_AUDIO_S16;
-                    spec.channels = kOutCh;
-                    spec.freq = kOutRate;
-                    s_audioStream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
-                    if (s_audioStream) {
-                        SDL_ResumeAudioStreamDevice(s_audioStream);
-                        s_appendFailCount = 0;
-                    } else {
-                        s_isReady = false;
-                    }
-                }
-            }
+        if (SDL_PutAudioStreamData(s_audioStream, dst, tickBytes)) {
+            s_appendCount++;
         } else {
             s_appendFailCount++;
+            /* Reopen audio device if it was lost (e.g. after game exit). */
+            if (s_appendFailCount > 10) {
+                SDL_DestroyAudioStream(s_audioStream);
+                s_audioStream = 0;
+                SDL_AudioSpec spec;
+                spec.format = SDL_AUDIO_S16;
+                spec.channels = kOutCh;
+                spec.freq = kOutRate;
+                s_audioStream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
+                if (s_audioStream) {
+                    SDL_ResumeAudioStreamDevice(s_audioStream);
+                    s_appendFailCount = 0;
+                } else {
+                    s_isReady = false;
+                }
+            }
         }
     }
 

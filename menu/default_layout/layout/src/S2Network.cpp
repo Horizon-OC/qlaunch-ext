@@ -68,7 +68,7 @@ namespace S2Network {
         char s_focus[40], s_listFocus[40], s_title[80];
         float s_scroll = 0.0f, s_listScroll = 0.0f, s_height = 0.0f, s_dx = 0.0f, s_opacity = 1.0f;
         Motion s_motion = {};
-        unsigned s_age = 0, s_spin = 0;
+        Frames s_age = 0, s_spin = 0;
         S2List::Drag s_drag;   /* a finger on the list */
         S2List::Glide s_glide; /* a held direction over it */
 
@@ -82,7 +82,7 @@ namespace S2Network {
         /* One view going and the next coming. */
         enum Trans { TransNone, TransOut, TransIn };
         Trans s_trans = TransNone;
-        unsigned s_transFrame = 0;
+        Frames s_transFrame = 0;
         View s_next = ViewList;
         /* The network whose own page is open, and whether its settings were reached from there. */
         char s_netId[40], s_netName[200];
@@ -92,7 +92,7 @@ namespace S2Network {
         float s_shift = 0.0f;
 
         char s_toggled[40];
-        unsigned s_toggleFrame = 1000;
+        Frames s_toggleFrame = 1000;
 
         /* What runs over the pages. */
         enum Flow { FlowNone, FlowNotice, FlowConnect, FlowConnected, FlowDelete, FlowDiscard, FlowSaved, FlowDns };
@@ -104,14 +104,14 @@ namespace S2Network {
         char s_dropId[33] = {};          /* a cancelled new network, removed once its job has ended */
         constexpr unsigned kStage = 40;  /* each half shows at least one pass of the dots */
         Flow s_flow = FlowNone;
-        unsigned s_flowFrame = 0;
+        Frames s_flowFrame = 0;
         bool s_fresh = false, s_secured = false;
         char s_target[33];
 
         enum Test { TestWaiting, TestRunning, TestDone };
         Test s_test = TestWaiting;
         bool s_testOk = false;
-        unsigned s_testFrame = 0;
+        Frames s_testFrame = 0;
 
         /* The popup: a network's commands, or a field's choices. */
         struct Choice { char text[48]; char command[12]; int value; };

@@ -33,7 +33,7 @@ namespace S2Bluetooth {
         enum Flow { FlowNone, FlowNotice, FlowRemove, FlowControllers, FlowConnect, FlowDisconnect };
         Flow s_flow = FlowNone;
         char s_target[13];
-        unsigned s_flowFrame = 0;
+        Frames s_flowFrame = 0;
         bool s_changed = false, s_done = false;
 
         /* The pairing page. */
@@ -41,7 +41,8 @@ namespace S2Bluetooth {
         S2Document::Area s_area = {};
         S2Cursor s_cursor;
         bool s_open = false, s_searching = false, s_fromPage = false;
-        unsigned s_age = 0, s_searched = 0, s_searchFrames = 1800, s_spin = 0;
+        Frames s_age = 0, s_searched = 0, s_spin = 0;
+        unsigned s_searchFrames = 1800;
         float s_width = 1000.0f, s_turnFrames = 80.0f;
         char s_searchText[160], s_selectText[96];
         int s_focus = 0;
@@ -218,7 +219,7 @@ namespace S2Bluetooth {
         if (s_flow != FlowConnect && s_flow != FlowDisconnect) {
             return;
         }
-        if (++s_flowFrame < kSettle || s_flowFrame % kPoll != 0) {
+        if (++s_flowFrame < kSettle || !s_flowFrame.Every((float)kPoll)) {
             return;
         }
         const bool connect = s_flow == FlowConnect;

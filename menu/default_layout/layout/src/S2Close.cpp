@@ -5,6 +5,7 @@
 #include "S2Dialog.hpp"
 #include "MenuHost.hpp"
 #include <string.h>
+#include "Frames.hpp"
 
 namespace S2Close {
 
@@ -17,7 +18,7 @@ namespace S2Close {
 
         const MenuHostApi *s_host = NULL;
         Step s_step = StepCanceled;
-        unsigned s_frame = 0; /* since the software was asked to exit */
+        Frames s_frame = 0; /* since the software was asked to exit */
 
         void Request()
         {
@@ -53,7 +54,7 @@ namespace S2Close {
             if (!s_host->qextGameRunning()) {
                 S2Dialog::Close();
                 s_step = StepClosed;
-            } else if (++s_frame == kPatienceFrames) {
+            } else if ((++s_frame).Passed((float)kPatienceFrames)) {
                 s_host->qextGameClose(1);
             }
         }

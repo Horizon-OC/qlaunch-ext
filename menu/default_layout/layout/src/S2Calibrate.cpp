@@ -103,20 +103,23 @@ namespace S2Calibrate {
         int s_stick = 0;             /* the stick being calibrated, of the picked controller */
         /* The calibration screen, as stock holds it: 0 to 7 for each tilt and its release, 8 the circles. */
         int s_ui = 0;
-        int s_done = -1, s_doneFrame = 0; /* the step's animation playing: the tilt it finished, or none */
+        int s_done = -1;
+        Frames s_doneFrame = 0; /* the step's animation playing: the tilt it finished, or none */
         bool s_lit = false;               /* tilted far enough, or all the way round */
-        int s_litFrame = 0;
+        Frames s_litFrame = 0;
         int s_zone = 0;                   /* the check screen's stick: 0 at rest, 1 inside, 2 at the edge */
-        int s_centerFrame = 0, s_rimFrame = 0, s_pinFrame = 0, s_tiltFrame = 0;
+        Frames s_centerFrame = 0, s_rimFrame = 0, s_pinFrame = 0, s_tiltFrame = 0;
         float s_x = 0.0f, s_y = 0.0f;
         int s_count = -1;            /* controllers, when their sticks' places were taken */
         int s_start[kMaxPads][2][2]; /* where each stick was then */
-        int s_candidate = -1, s_frames = 0, s_which = 0;
+        int s_candidate = -1, s_which = 0;
+        Frames s_frames = 0;
         bool s_console = false;
         S2KeyMeter::Meter s_meters[2]; /* under - and under + */
-        int s_keys = 0, s_taken = -1;  /* which of the two are held; frames since the hold was taken */
-        int s_changeFrame = 0, s_loadFrame = 0; /* since leaving the meters; since measuring began */
-        unsigned s_spin = 0;
+        int s_keys = 0;
+        Frames s_taken = -1;  /* which of the two are held; frames since the hold was taken */
+        Frames s_changeFrame = 0, s_loadFrame = 0; /* since leaving the meters; since measuring began */
+        Frames s_spin = 0;
         constexpr int kBurstFrames = 24;
         bool s_release = false;      /* - or + has to be let go before it counts again */
         char s_asked[40];            /* the dialog waiting for its answer */
@@ -180,14 +183,15 @@ namespace S2Calibrate {
             Picture(p.slot, b.x - p.w / 2, b.y - p.h / 2, p.w, p.h, tint);
         }
 
-        float Anim(int which, int frame, float end)
+        float Anim(int which, float frame, float end)
         {
-            return Eval(s_configs[0].anim[which], (float)frame, end);
+            return Eval(s_configs[0].anim[which], frame, end);
         }
 
-        void Step_(int &frame, bool on)
+        void Step_(Frames &frame, bool on)
         {
-            frame = on ? (frame < kLitFrames ? frame + 1 : kLitFrames) : (frame > 0 ? frame - 1 : 0);
+            const float to = frame + (on ? FrameClock::Step() : -FrameClock::Step());
+            frame = to < 0.0f ? 0.0f : to > kLitFrames ? (float)kLitFrames : to;
         }
 
         /// @brief A picture centred on a design point, scaled, faded and turned about a pivot.
@@ -421,7 +425,7 @@ namespace S2Calibrate {
                     }
                 }
             }
-            s_frames = found >= 0 && found == s_candidate ? s_frames + 1 : 1;
+            s_frames = found >= 0 && found == s_candidate ? s_frames + FrameClock::Step() : FrameClock::Step();
             s_candidate = found;
             if (found < 0 || s_frames < kPickFrames) {
                 return;
@@ -498,14 +502,15 @@ namespace S2Calibrate {
                 }
                 pad = s_candidate;
             } else {
-                const int frames = pad >= 0 && pad == s_candidate ? s_frames + 1 : 0;
+                const float frames = pad >= 0 && pad == s_candidate ? s_frames + FrameClock::Step() : 0.0f;
+                const bool began = s_frames <= 0.0f && frames > 0.0f;
                 if (s_frames > 0 && frames == 0) {
                     S2KeyMeter::Cancel(s_host);
                 }
                 s_frames = frames;
                 s_candidate = pad;
                 s_keys = pad >= 0 ? keys : 0;
-                if (s_frames == 1) {
+                if (began) {
                     S2KeyMeter::Start(s_host);
                 }
                 if (pad >= 0 && s_frames >= s_configs[2].holdFrames) {
@@ -635,7 +640,7 @@ namespace S2Calibrate {
             Step_(s_litFrame, s_lit);
             const float lit = Anim(AnimLit, s_litFrame, 0.0f);
             const bool circles = s_ui >= 8;
-            const int turn = circles ? s_doneFrame : 0;
+            const float turn = circles ? (float)s_doneFrame : 0.0f;
             const int tilt = circles ? 3 : s_ui / 2;
 
             /* N_DirectionAngle: the wedge and the arrow, a quarter turn on with each step. */
@@ -863,7 +868,10 @@ namespace S2Calibrate {
         switch (s_step) {
             case StepStickTop:
                 Lines(32, c.tilt, x, 344.0f, ink.text);
-                s_tiltFrame = (s_tiltFrame + 1) % kTiltLoop;
+                ++s_tiltFrame;
+                if (s_tiltFrame >= kTiltLoop) {
+                    s_tiltFrame = s_tiltFrame - kTiltLoop;
+                }
                 StickPicture(x, 732.0f, Anim(AnimTilt, s_tiltFrame, 0.0f));
                 break;
             case StepStickCheck:

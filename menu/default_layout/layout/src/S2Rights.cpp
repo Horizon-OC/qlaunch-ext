@@ -7,6 +7,7 @@
 #include "S2Users.hpp"
 #include "MenuHost.hpp"
 #include <string.h>
+#include "Frames.hpp"
 
 namespace S2Rights {
 
@@ -66,7 +67,7 @@ namespace S2Rights {
 
         const MenuHostApi *s_host = NULL;
         State s_state = StateIdle;
-        unsigned s_frame = 0; /* since the state began */
+        Frames s_frame = 0; /* since the state began */
         unsigned long long s_title = 0;
         int s_after = Stop;
 

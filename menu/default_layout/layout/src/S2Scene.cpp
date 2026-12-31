@@ -163,7 +163,7 @@ namespace S2Scene {
         InputRepeat s_repeat = {};
         bool s_dragging = false;
         bool s_bumped = false;  /* this finger has run into an end of the row */
-        int s_bumpIn = 0;       /* frames until a thrown row gets to its end */
+        float s_bumpIn = 0.0f;  /* frames until a thrown row gets to its end */
         int s_pressFinger = -1; /* the one on a button, or -1 */
         float s_pressX = 0.0f, s_pressY = 0.0f;
         float s_okLeft = 1e6f, s_optionsLeft = 1e6f, s_closeLeft = 1e6f; /* touch areas of the hints */
@@ -172,6 +172,7 @@ namespace S2Scene {
         float s_dragStartX = 0.0f, s_dragLastX = 0.0f;
         constexpr int kTouchSamples = 5;
         float s_samples[kTouchSamples] = {}; /* newest first */
+        float s_unsampled = 0.0f;           /* frames since the last one: they are 60 Hz apart */
 
         /* Scroll animation of the game row; curves as in the stock list scroller. */
         enum Ease { EaseLinear, EaseCubic, EaseQuad };
@@ -179,29 +180,29 @@ namespace S2Scene {
         ScrollAnim s_anim = {};
 
         /* Scrolling title of the cursor balloon. */
-        struct Marquee { char text[kAppNameMax + 4]; int row, item; unsigned frame; float wait, offset; };
+        struct Marquee { char text[kAppNameMax + 4]; int row, item; Frames frame; float wait, offset; };
         Marquee s_title = {};
 
         /* Downloads of the titles on screen; one title is looked up at a time. */
         constexpr int kMaxDownloads = 16;
         constexpr unsigned kDownloadPeriod = 8; /* frames between two look-ups */
-        struct Download { u64 tid; float percent; bool running; unsigned frame; };
+        struct Download { u64 tid; float percent; bool running; Frames frame; };
         Download s_downloads[kMaxDownloads] = {};
         int s_downloadNext = 0; /* row to look up next */
         u64 s_suspended = 0;
-        unsigned s_frame = 0;
+        Frames s_frame = 0;
 
         /* The tile of a deleted title. */
         u64 s_removed = 0;
         bool s_removing = false;     /* nothing covers it any more */
-        unsigned s_removeFrame = 0;
+        Frames s_removeFrame = 0;
 
         /* The tile that was pressed. */
         u64 s_decided = 0;
-        unsigned s_decideFrame = 0;
+        Frames s_decideFrame = 0;
         /* The settings button, turning; its screen opens on the last frame and fades in over it. */
         const Element *s_spin = NULL;
-        unsigned s_spinFrame = 0;
+        Frames s_spinFrame = 0;
         constexpr unsigned kSpinOverlap = 8;
 
         /* On the way to software. */
@@ -210,10 +211,10 @@ namespace S2Scene {
         u64 s_leaveTitle = 0;
         bool s_resume = false;
         Fade s_fade = FadeNone;
-        unsigned s_fadeFrame = 0;
+        Frames s_fadeFrame = 0;
 
         /* The balloon of the running software. */
-        struct Balloon { u64 tid; bool on; unsigned frame, loop; int count; int slots[kMaxPlayers]; };
+        struct Balloon { u64 tid; bool on; Frames frame, loop; int count; int slots[kMaxPlayers]; };
         Balloon s_playing = {};
 
         /* What a dialog of this screen is for. */
@@ -475,7 +476,7 @@ namespace S2Scene {
         {
             Marquee &m = s_title;
             int item = s_row == RowTiles ? Slot() : s_row == RowApplets ? s_applet : s_avatar;
-            if (m.row != s_row || m.item != item || m.frame + 1 != s_frame || strcmp(m.text, text) != 0) {
+            if (m.row != s_row || m.item != item || fabsf(s_frame - FrameClock::Step() - m.frame) > 0.01f /* not drawn last loop */ || strcmp(m.text, text) != 0) {
                 snprintf(m.text, sizeof(m.text), "%s", text);
                 m.row = s_row;
                 m.item = item;
@@ -483,9 +484,9 @@ namespace S2Scene {
                 m.offset = 0.0f;
             } else if (width > s.titleWidth) {
                 if (m.wait > 0.0f) {
-                    m.wait -= 1.0f;
+                    m.wait -= FrameClock::Step();
                 } else {
-                    m.offset += s.titleSpeed;
+                    m.offset += s.titleSpeed * FrameClock::Step();
                     if (m.offset > width + s.titleGap) {
                         m.offset = 0.0f;
                         m.wait = s.titleDelay;
@@ -588,7 +589,7 @@ namespace S2Scene {
                 entry.frame++;
             }
             const int rows = s_host->rowCount();
-            if (!s.stripeFrames || s_frame % kDownloadPeriod != 0 || rows <= 0) {
+            if (!s.stripeFrames || !s_frame.Every((float)kDownloadPeriod) || rows <= 0) {
                 return;
             }
             for (int i = 0; i < rows; i++) {
@@ -639,7 +640,7 @@ namespace S2Scene {
             }
             s_removeFrame++;
             const unsigned last = (unsigned)LastFrameOf(s.remove);
-            if (s_removeFrame == last + 1) {
+            if (s_removeFrame.Passed((float)(last + 1))) {
                 s_host->holdTitles(0);
             } else if (s_removeFrame > last + 3) {
                 s_removed = 0; /* the list has caught up */
@@ -665,7 +666,7 @@ namespace S2Scene {
             const int top = y + size - Round(s.stripH / kPx);
             Put("dl_strip", Col(s.stripColor), x, top, s.stripAlpha);
             char name[20];
-            snprintf(name, sizeof(name), "dl_%02d", (int)(s_frame % (unsigned)s.stripeFrames));
+            snprintf(name, sizeof(name), "dl_%02d", (int)fmodf(s_frame, (float)s.stripeFrames));
             Put(name, Col(s.stripeColor), x, top);
 
             const int w = Round(s.barW / kPx), h = Round(s.barH / kPx);
@@ -760,7 +761,7 @@ namespace S2Scene {
                  Round(cy + size * (901.0f / 1024.0f - 0.5f) / kPx), Col(p.textColor));
 
             const float length = p.bobFrames[b.count];
-            const float at = length > 0.0f ? (float)(b.loop % (unsigned)length) : 0.0f;
+            const float at = length > 0.0f ? fmodf(b.loop, floorf(length)) : 0.0f;
             for (int i = b.count - 1; i >= 0; i--) { /* the first user is on top */
                 const float frame = fmaxf(at - (float)i * p.bobDelay, 0.0f);
                 const float w = p.iconSize / kPx * Eval(p.bobX, frame, 1.0f), h = p.iconSize / kPx * Eval(p.bobY, frame, 1.0f);
@@ -785,10 +786,10 @@ namespace S2Scene {
         }
 
         /// @brief The pressed tile: its frame, or -1.
-        int DecideFrame(u64 tid)
+        float DecideFrame(u64 tid)
         {
             const bool active = tid && s_decided == tid && (Running(s.press, s_decideFrame) || Running(s.overlay, s_decideFrame));
-            return active ? (int)s_decideFrame : -1;
+            return active ? (float)s_decideFrame : -1.0f;
         }
 
         /// @brief A soft white square that grows over the tile of a title that starts.
@@ -809,7 +810,7 @@ namespace S2Scene {
 
             const AppRow *row = index < s_host->rowCount() ? s_host->rowAt(index) : NULL;
             const float cx = (float)x + (float)size * 0.5f, cy = (float)y + (float)size * 0.5f;
-            const int pressed = row ? DecideFrame(row->tid) : -1;
+            const float pressed = row ? DecideFrame(row->tid) : -1.0f;
             const float zoom = pressed >= 0 ? Eval(s.press, (float)pressed, 1.0f) : 1.0f;
             SetZoom(zoom, cx, cy);
 
@@ -920,8 +921,8 @@ namespace S2Scene {
             char name[20];
             snprintf(name, sizeof(name), "ap_%s", e.icon);
             if (&e == s_spin) {
-                const unsigned last = (unsigned)LastFrame(s.gearFlash), frame = s_spinFrame < last ? s_spinFrame : last;
-                Nine("applet_base", cx - 38, cy - 38, 76, 76, Col("White"), Eval(s.gearFlash, (float)frame, 0.0f));
+                const unsigned last = (unsigned)LastFrame(s.gearFlash), frame = s_spinFrame < (float)last ? (unsigned)s_spinFrame : last;
+                Nine("applet_base", cx - 38, cy - 38, 76, 76, Col("White"), Eval(s.gearFlash, fminf(s_spinFrame, (float)last), 0.0f));
                 snprintf(name, sizeof(name), "gear%02u", frame);
             }
             Put(name, Col(e.color), cx, cy);
@@ -980,7 +981,7 @@ namespace S2Scene {
         constexpr float kHudPercent = 26.0f;   /* and the room of its sign */
         constexpr unsigned kPercentRefresh = 30;
         bool s_percentOn = false;
-        unsigned s_percentAge = kPercentRefresh;
+        Frames s_percentAge = kPercentRefresh;
 
         int PercentDigits()
         {
@@ -1175,7 +1176,7 @@ namespace S2Scene {
         void StepScroll()
         {
             if (s_anim.active) {
-                s_anim.frame += 1.0f;
+                s_anim.frame += FrameClock::Step();
                 float t = s_anim.frame / s_anim.frames, u = t - 1.0f;
                 float k = s_anim.ease == EaseCubic ? 1.0f + u * u * u : s_anim.ease == EaseQuad ? 1.0f - u * u : t;
                 s_scroll = s_anim.from + (s_anim.to - s_anim.from) * k;
@@ -1246,7 +1247,7 @@ namespace S2Scene {
             ScrollTo(target, frames, EaseCubic);
             /* Thrown into an end: it sounds when the row gets there. */
             if (!s_bumped && (target <= 0.0f || target >= limit)) {
-                s_bumpIn = (int)frames;
+                s_bumpIn = frames;
             }
         }
 
@@ -1455,7 +1456,7 @@ namespace S2Scene {
 
         void TouchSounds(const LayoutTouch *touches, int count)
         {
-            if (s_bumpIn > 0 && --s_bumpIn == 0) {
+            if (s_bumpIn > 0.0f && (s_bumpIn -= FrameClock::Step()) <= 0.001f) {
                 Play(Cue().scrollLimit);
             }
             for (int i = 0; touches && i < count; i++) {
@@ -1536,6 +1537,7 @@ namespace S2Scene {
                     s_dragging = false;
                     s_finger = touches[i].fingerId;
                     s_dragStartX = s_dragLastX = touches[i].x;
+                    s_unsampled = 0.0f;
                     for (float &sample : s_samples) {
                         sample = touches[i].x;
                     }
@@ -1553,10 +1555,12 @@ namespace S2Scene {
             if (t && t->phase != kLayoutTouchUp) {
                 float move = t->x - s_dragLastX;
                 s_dragLastX = t->x;
-                for (int i = kTouchSamples - 1; i > 0; i--) {
-                    s_samples[i] = s_samples[i - 1];
+                for (s_unsampled += FrameClock::Step(); s_unsampled > 0.999f; s_unsampled -= 1.0f) {
+                    for (int i = kTouchSamples - 1; i > 0; i--) {
+                        s_samples[i] = s_samples[i - 1];
+                    }
+                    s_samples[0] = t->x;
                 }
-                s_samples[0] = t->x;
                 if (!s_dragging && fabsf(t->x - s_dragStartX) >= s.dragStart) {
                     s_dragging = true;
                 }
@@ -1721,7 +1725,9 @@ namespace S2Scene {
             return;
         }
         SetVeil(FadeOpacity());
-        if (s_frame++ % 4u == 0) {
+        const bool poll = s_frame.Every(4.0f);
+        ++s_frame;
+        if (poll) {
             s_suspended = host->qextGameRunning() ? host->qextSuspendedTitle() : 0;
         }
 
@@ -1744,7 +1750,7 @@ namespace S2Scene {
         s_decideFrame++;
         if (s_spin) {
             const unsigned last = (unsigned)LastFrame(s.gearFlash);
-            if (++s_spinFrame == last + 1 && !S2Settings::Open(s_host)) {
+            if ((++s_spinFrame).Passed((float)(last + 1)) && !S2Settings::Open(s_host)) {
                 Play(s_sheet.invalidClip);
                 s_spin = NULL;
             } else if (s_spinFrame > last + 1 + kSpinOverlap) {

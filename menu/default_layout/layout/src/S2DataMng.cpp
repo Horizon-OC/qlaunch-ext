@@ -89,7 +89,7 @@ namespace S2DataMng {
         int s_dest = 1, s_rows[kMaxEntries], s_rowCount = 0;
         bool s_onButton = false;
         int s_moving = -1;
-        unsigned s_moveFrames = 0;
+        Frames s_moveFrames = 0;
         unsigned long long s_moveTotal = 0, s_moveBefore = 0;
 
         char s_pack[192] = "";
@@ -105,8 +105,8 @@ namespace S2DataMng {
         float s_scroll = 0.0f, s_listScroll = 0.0f, s_dx = 0.0f, s_opacity = 1.0f;
         Motion s_motion = {};
         S2Kit::InOut s_page = {};
-        unsigned s_viewFrame = 0;
-        unsigned s_waitFrame = 0; /* runs from when the screen opens */
+        Frames s_viewFrame = 0;
+        Frames s_waitFrame = 0; /* runs from when the screen opens */
 
         S2List::Drag s_drag;   /* a finger on the list */
         S2List::Glide s_glide; /* a held direction over it */
@@ -118,7 +118,7 @@ namespace S2DataMng {
         struct Icon { int slot; unsigned long long tid; unsigned used; };
         Icon s_icons[kIcons];
         bool s_iconsReady = false;
-        unsigned s_tick = 0;
+        unsigned s_tick = 0; /* loops, not time: one icon load a loop, and which was used last */
 
         /* ---- what the console has ---- */
 
@@ -789,7 +789,7 @@ namespace S2DataMng {
             const unsigned long long moved = s_moveBefore + (state == 2 || done > size ? size : done);
             const double share = s_moveTotal ? (double)moved / (double)s_moveTotal : 0.0;
             /* The time left, once the pace shows: three seconds in. */
-            const unsigned frames = ++s_moveFrames;
+            const float frames = ++s_moveFrames;
             const int minutes = frames > 180 && moved ? (int)ceil((1.0 - share) / share * (double)frames / 3600.0) : 0;
             S2Dialog::SetProgress((float)(100.0 * share), minutes ? S2Dialog::StatusTime : S2Dialog::StatusNone, minutes);
             if (state == 2) {
@@ -925,7 +925,7 @@ namespace S2DataMng {
                      * part of it is left uncovered to show that. */
                     const Curve &wait = *s_style.meterWait;
                     const int loop = (int)LastFrame(wait);
-                    SetOpacity(s_opacity * Eval(wait, (float)(loop > 0 ? s_waitFrame % loop : 0), 1.0f));
+                    SetOpacity(s_opacity * Eval(wait, (float)(loop > 0 ? fmodf(s_waitFrame, (float)loop) : 0.0f), 1.0f));
                     Segment(x, y, kAtSide, rest, all, ink.accent);
                     SetOpacity(s_opacity);
                     Edge(x, y, kAtSide, rest);

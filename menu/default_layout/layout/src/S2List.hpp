@@ -70,7 +70,7 @@ namespace S2List {
             if (motion.frame < motion.frames) {
                 return true;
             }
-            const float step = s_config.glideStep, edge = view * s_config.lockShare;
+            const float step = s_config.glideStep * FrameClock::Step(), edge = view * s_config.lockShare;
             const bool end = dir < 0 ? scroll <= 0.0f : scroll >= max;
             const int to = next(current, dir);
             pointer += (float)dir * step;
@@ -126,6 +126,8 @@ namespace S2List {
         bool limited = false; /* this finger has run into an end */
         int finger = 0, newest = 0;
         float downY = 0.0f, samples[S2Motion::kTouchSamples] = {};
+        float unsampled = 0.0f; /* frames since the last sample: a fling is read from 60 Hz ones */
+        float fingerY = 0.0f;   /* where the finger was last loop */
 
         void Reset() { touching = dragged = false; }
 
@@ -141,6 +143,8 @@ namespace S2List {
                     finger = touches[i].fingerId;
                     downY = touches[i].y;
                     newest = 0;
+                    unsampled = 0.0f;
+                    fingerY = downY;
                     for (float &sample : samples) {
                         sample = downY;
                     }
@@ -166,7 +170,8 @@ namespace S2List {
             }
             const bool moves = scrolls && max > 0.0f;
             if (t && t->phase != kLayoutTouchUp) {
-                const float last = samples[newest];
+                const float last = fingerY;
+                fingerY = t->y;
                 dragged = dragged || (moves && fabsf(last - downY) >= S2Motion::kDragStart);
                 if (dragged) {
                     const float to = scroll + last - t->y;
@@ -176,8 +181,10 @@ namespace S2List {
                     }
                     scroll = Within(to, max);
                 }
-                newest = (newest + 1) % S2Motion::kTouchSamples;
-                samples[newest] = t->y;
+                for (unsampled += FrameClock::Step(); unsampled > 0.999f; unsampled -= 1.0f) {
+                    newest = (newest + 1) % S2Motion::kTouchSamples;
+                    samples[newest] = t->y;
+                }
                 return false;
             }
             const float travel = samples[newest] - samples[(newest + 1) % S2Motion::kTouchSamples];

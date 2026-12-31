@@ -799,7 +799,7 @@ namespace S2Kit {
         return c.count > 0 ? c.keys[c.count - 1].frame : 0.0f;
     }
 
-    bool Running(const Curve &c, unsigned frame)
+    bool Running(const Curve &c, float frame)
     {
         return (float)frame <= LastFrame(c);
     }
@@ -859,10 +859,10 @@ namespace S2Kit {
         }
     }
 
-    void Spinner(const char *prefix, float x, float y, unsigned frame, int turnFrames, Rgb c)
+    void Spinner(const char *prefix, float x, float y, float frame, int turnFrames, Rgb c)
     {
         const int half = turnFrames >= 2 ? turnFrames / 2 : 1;
-        const int step = (int)(frame % (unsigned)(2 * half));
+        const int step = (int)fmodf(frame, (float)(2 * half));
         char name[20];
         snprintf(name, sizeof(name), "%s_%02d", prefix, step % half);
         const Sprite *sp = Find(name);
@@ -999,7 +999,7 @@ namespace S2Kit {
         bool s_holding = false;
         int s_holder = -1;
         float s_downX = 0.0f, s_downY = 0.0f;
-        unsigned s_since = 1000; /* frames since it landed or, once let go, since it left */
+        Frames s_since = 1000; /* frames since it landed or, once let go, since it left */
         unsigned s_lit[kLitMost] = {};
         int s_litCount = 0;
         float s_pan[kPanPoints][2];
@@ -1065,7 +1065,7 @@ namespace S2Kit {
         if (!held) {
             return 0.0f;
         }
-        return Clamp01(Eval(s_holding ? s_light.in : s_light.out, (float)(s_holding ? s_since + 1 : s_since), 0.0f));
+        return Clamp01(Eval(s_holding ? s_light.in : s_light.out, s_holding ? s_since + 1.0f : (float)s_since, 0.0f));
     }
 
     void FlushCues(const MenuHostApi *host)
@@ -1080,7 +1080,7 @@ namespace S2Kit {
         }
         s_queued = 0;
         s_hasTouch = false;
-        s_since += s_since < 1000 ? 1 : 0;
+        s_since += s_since < 1000 ? FrameClock::Step() : 0.0f;
     }
 
     void ReadCues(const JxDoc &d)

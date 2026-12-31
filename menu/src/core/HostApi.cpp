@@ -18,6 +18,7 @@
 #include "Packs.hpp"
 #include <cstdio>
 #include <cstring>
+#include "Frames.hpp"
 #include <cstdlib>
 
 namespace HostApi {
@@ -124,6 +125,8 @@ namespace HostApi {
         {
             return Icons::HudSlot(hudId);
         }
+
+        float FrameStepThunk(void) { return FrameClock::Step(); }
 
         float AppTimeThunk(void)
         {
@@ -791,6 +794,7 @@ namespace HostApi {
             SfxStopThunk,
             CalibrateThunk,
             GfxTurnIconThunk,
+            FrameStepThunk,
         };
 
     } // namespace

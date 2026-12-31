@@ -2,6 +2,8 @@
 /* Licensed under the GPLv2         */
 #pragma once
 
+#include "Frames.hpp"
+
 #include "Json.hpp"
 #include "LayoutApi.hpp"
 #include <switch.h>
@@ -93,7 +95,7 @@ namespace S2Kit {
     /// @brief Value of a curve; without keys it is at its end.
     float Eval(const Curve &c, float frame, float end);
     float LastFrame(const Curve &c);
-    bool Running(const Curve &c, unsigned frame);
+    bool Running(const Curve &c, float frame);
     float Clamp01(float v);
 
     /* ---- drawing with the current sheet ---- */
@@ -184,7 +186,7 @@ namespace S2Kit {
     /// @brief Lines centred on a design point, the block with them.
     void CentredLines(int size, const char *text, float x, float y, Rgb c);
     /// @brief LCmnLoadingIcon: the ring of a size ("load", "loads") at a frame, turning once in turnFrames.
-    void Spinner(const char *prefix, float x, float y, unsigned frame, int turnFrames, Rgb c);
+    void Spinner(const char *prefix, float x, float y, float frame, int turnFrames, Rgb c);
 
     /// @brief One design unit wide line, centred on x.
     void VLine(float x, float y, float h, Rgb c);

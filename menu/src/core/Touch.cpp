@@ -1,6 +1,7 @@
 /* qlaunch-ext touchscreen polling (C) 2026 Souldbminer */
 /* Licensed under the GPLv2                          */
 
+#include "Frames.hpp"
 #include "Touch.hpp"
 #include "Log.hpp"
 
@@ -127,7 +128,7 @@ namespace Touch {
             return;
         }
 
-        s_clock += 1.0f / 60.0f;
+        s_clock += FrameClock::Step() / 60.0f;
 
         HidTouchScreenState screenState = {};
         size_t statesRead = hidGetTouchScreenStates(&screenState, 1);

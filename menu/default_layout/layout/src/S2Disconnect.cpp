@@ -23,8 +23,8 @@ namespace S2Disconnect {
             int holdFrames, decideFrames;
         } s_config;
 
-        int s_held = 0;     /* frames */
-        int s_decide = -1;  /* frames since the hold finished, or -1 */
+        Frames s_held = 0;
+        Frames s_decide = -1; /* since the hold finished, or -1 */
         int s_paired = 0;
         bool s_docked = false;
         bool s_left = false; /* cleared: the page closes */

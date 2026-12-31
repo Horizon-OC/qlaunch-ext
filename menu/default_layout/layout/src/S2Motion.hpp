@@ -3,6 +3,7 @@
 #pragma once
 
 #include <math.h>
+#include "Frames.hpp"
 
 /// The animator of the stock scroller, for every list of the settings pages. The HOME Menu and the settings
 /// applet share it (tools/s2-rip/TOUCH_FINDINGS.md).
@@ -12,7 +13,7 @@ namespace S2Motion {
 
     /// from + (to - from) * ease(frame / frames).
     /// lo and hi are the list's ends: a run that reaches one stops there, on the same curve.
-    struct Motion { float from, to; int frame, frames; Ease ease; float lo = -1e9f, hi = 1e9f; void (*bump)() = nullptr; };
+    struct Motion { float from, to; Frames frame; int frames; Ease ease; float lo = -1e9f, hi = 1e9f; void (*bump)() = nullptr; };
 
     /// How a cursor move scrolls: a press, a held repeat, a touch.
     struct Follow { int frames; Ease ease; };

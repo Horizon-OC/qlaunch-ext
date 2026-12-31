@@ -22,7 +22,7 @@ namespace S2Popup {
         enum Phase { Closed, Opened, Closing };
         Phase s_phase = Closed;
         Owner s_owner = OwnerSettings;
-        unsigned s_frame = 0, s_ringFrame = 1000;
+        Frames s_frame = 0, s_ringFrame = 1000;
         char s_texts[kMaxEntries][48];
         int s_count = 0, s_cursor = 0, s_chosen = -1;
         bool s_commands = false;

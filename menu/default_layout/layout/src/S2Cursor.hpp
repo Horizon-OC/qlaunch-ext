@@ -10,8 +10,8 @@
 struct S2Cursor {
     static constexpr int kMaxLeaving = 4;
 
-    struct Leaving { int id; unsigned frame; } leaving[kMaxLeaving] = {};
-    unsigned frame = 0, decideFrame = 0, touchFrame = 0, limitFrame = 0;
+    struct Leaving { int id; Frames frame; } leaving[kMaxLeaving] = {};
+    Frames frame = 0, decideFrame = 0, touchFrame = 0, limitFrame = 0;
     int decided = -1, touched = -1;
     int limitX = 0, limitY = 0;
 

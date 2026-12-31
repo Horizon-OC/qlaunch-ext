@@ -243,6 +243,8 @@ extern "C" {
         int (*calibrate)(int op, int pad, int arg, int out[2]);
         /* v20 (append-only): turn the picture gfxPushIcon just returned, degrees anticlockwise about a point. */
         void (*gfxTurnIcon)(unsigned quad, float degrees, float pivotX, float pivotY);
+        /* v21 (append-only): how long this loop took, in frames of a 60 Hz screen (Frames.hpp). */
+        float (*frameStep)(void);
     };
 
 #ifdef __cplusplus
