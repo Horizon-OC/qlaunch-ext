@@ -1,0 +1,45 @@
+{
+ "format": "qlaunch-common",
+ "version": 1,
+ "scroll": {"margin": 64, "lockShare": 0.25, "glideStep": 32},
+ "pan": {
+  "curve": [[-1, -1], [-0.65, -0.9], [0, 0], [0.65, 0.9], [1, 1]],
+  "centred": ["Cmn_Info_Dialog_In", "Cmn_Info_Dialog_Highlight", "Cmn_Scroll_Limit", "Cmn_Invalid_Key",
+              "Cmn_Info_Accept_SystemCommand", "Home_Enter", "Home_PressHome", "Home_Refresh_In", "Home_Refresh_Out",
+              "Home_Btn_IconGame_PostPurchase_1", "Vgc_Card_Eject", "Cmn_Loading"]
+ },
+ "highlight": {"light": "#84b0ff", "dark": "#0870a0"},
+ "sounds": {
+  "touch": "Cmn_Btn_Touch",
+  "untouch": "Cmn_Btn_Touch_Unselect",
+  "scrollLimit": "Cmn_Scroll_Limit",
+  "select": ["Cmn_SelectBtn_Cursor", "Cmn_SelectBtn_Cursor_Repeat"],
+  "toggle": ["Cmn_ToggleBtn_Cursor", "Cmn_ToggleBtn_Cursor_Repeat"],
+  "radio": ["Cmn_RadioBtn_Cursor", "Cmn_RadioBtn_Cursor_Repeat"],
+  "accent": ["Cmn_AccentBtn_Cursor", "Cmn_AccentBtn_Cursor_Repeat"],
+  "slider": ["Cmn_SliderBtn_Cursor", "Cmn_SliderBtn_Cursor_Repeat"],
+  "user": ["Cmn_UserIconBtn_Cursor", "Cmn_UserIconBtn_Cursor_Repeat"],
+  "toggleDecide": "Cmn_ToggleBtn_Decide", "toggleOn": "Cmn_ToggleBtn_Check", "toggleOff": "Cmn_ToggleBtn_Uncheck",
+  "radioCheck": "Cmn_RadioBtn_Check", "radioUnchanged": "Cmn_RadioBtn_Check_Unchanged",
+  "popupClose": "Cmn_PopupMenu_Close", "popupCloseTouch": "Cmn_Btn_Touch_Unselect",
+  "slot": ["Cmn_SlotBtn_Decide", "Cmn_SlotBtn_Decide_Repeat"],
+  "sliderStart": "Cmn_Slider_MoveStart", "sliderFinish": "Cmn_Slider_MoveFinish"
+ },
+ "popup": {
+  "w": 480, "rowHeight": 94, "textSize": 32, "textX": 32, "pad": 23, "maxHeight": 822,
+  "top": 108, "bottom": 956, "rightOutset": -8, "menuGap": 14, "menuMiddle": 532,
+  "color": "FgMain", "plateColor": "BgPlate", "focusColor": "BgSelect", "lineColor": "FgLine",
+  "accentColor": "FgAccent", "rimColor": "FgPaleMain", "targetColor": "PUTargetBtn", "dotColor": "Knob"
+ },
+ "animations": {
+  "cursor": {"in": [[0, 0, 0], [1, 1, 0]], "out": [[0, 1, 0], [3, 0, -0.442033]]},
+  "base": {"in": [[0, 0, 0], [1, 1, 0]], "out": [[0, 1, 0], [3, 0, -0.333333]]},
+  "toggle": {"in": [[0, 0, 0.2], [6, 1, 0]], "out": [[0, 1, -0.2], [6, 0, 0]]},
+  "popup": {"in": [[0, 0, 1], [1, 1, 0]], "out": [[0, 1, -0.636], [4, 0, 0]]},
+  "popupTarget": {"in": [[0, 0, 1], [1, 1, 0]], "out": [[0, 1, -0.111], [9, 0, 0]]},
+  "touch": {"in": [[0, 0, 0], [1, 0.24, 0]], "out": [[0, 0.24, 0], [6, 0, 0]]},
+  "decide": [[0, 0, 0], [1, 0.14, 0], [3, 0.14, 0], [8, 0, 0]],
+  "limitX": [[0, 0, 10], [1, 10, 10], [1, 10, -6.5], [3, -3, 0], [7, 2, 0], [10, -1, 0], [12, 0, 0]],
+  "limitY": [[0, 0, 8], [1, 8, 8], [1, 8, -5.5], [3, -3, 0], [7, 2, 0], [10, -1, 0], [12, 0, 0]]
+ }
+}

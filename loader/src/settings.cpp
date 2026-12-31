@@ -5,6 +5,7 @@
 #include "legal.hpp"
 #include "btaudio.hpp"
 #include "netconfig.hpp"
+#include "datamng.hpp"
 #include "ntp.hpp"
 #include "tzif.hpp"
 #include <shared/logging.hpp>
@@ -62,6 +63,7 @@ namespace {
         { "batteryPercentage", setsysGetBatteryPercentageFlag, setsysSetBatteryPercentageFlag },
         { "autoUpdate", setsysGetAutoUpdateEnableFlag, setsysSetAutoUpdateEnableFlag },
         { "autoDownload", setsysGetAutomaticApplicationDownloadFlag, setsysSetAutomaticApplicationDownloadFlag },
+        { "proWired", setsysGetUsbFullKeyEnableFlag, setsysSetUsbFullKeyEnableFlag },
     };
 
     /* ---- values inside a settings structure ---- */
@@ -117,6 +119,46 @@ namespace {
                 field = *value;
         }
         return !write || R_SUCCEEDED(setsysSetTvSettings(&tv));
+    }
+
+    /* Zoom is am watching for HOME tapped twice; the overlay applet then does the zooming.
+       As in stock, only am is told. */
+    bool Zoom(int *value, bool write)
+    {
+        if (!write) {
+            bool on = false;
+            if (R_FAILED(appletGetHomeButtonDoubleClickEnabled(&on)))
+                return false;
+            *value = on;
+            return true;
+        }
+        return R_SUCCEEDED(appletSetHomeButtonDoubleClickEnabled(*value != 0));
+    }
+
+    /* Change Display Colors: Default, Invert Colors, Grayscale. */
+    constexpr s32 kCmuSaved[] = { 0, 1, 3 };    /* what set:sys holds */
+    constexpr u32 kCmuDisplay[] = { 1, 2, 4 };  /* what vi takes */
+    constexpr u32 kCmdSetDisplayCmuMode = 3209; /* ISystemDisplayService; libnx does not wrap it */
+
+    bool DisplayColor(int *value, bool write)
+    {
+        SETSYS;
+        SetSysTvSettings tv = {};
+        if (!setsys || R_FAILED(setsysGetTvSettings(&tv)))
+            return false;
+        if (!write) {
+            *value = tv.cmu_mode == kCmuSaved[1] ? 1 : tv.cmu_mode == kCmuSaved[2] ? 2 : 0;
+            return true;
+        }
+        const u64 display = DefaultDisplayId();
+        if (*value < 0 || *value > 2 || !display)
+            return false;
+        /* The screen first, as stock does: nothing is saved if vi refuses. */
+        const struct { u32 mode; u32 pad; u64 display_id; } in = { kCmuDisplay[*value], 0, display };
+        if (R_FAILED(serviceDispatchIn(viGetSession_ISystemDisplayService(), kCmdSetDisplayCmuMode, in)))
+            return false;
+        tv.cmu_mode = kCmuSaved[*value];
+        return R_SUCCEEDED(setsysSetTvSettings(&tv));
     }
 
     /* The backlight service changes the screen at once; what it saves is what set:sys holds. */
@@ -474,8 +516,24 @@ namespace settings {
         if (strcmp(key, "tvResolution") == 0 || strcmp(key, "rgbRange") == 0 || strcmp(key, "tvPowerLink") == 0
             || strcmp(key, "tvBurnIn") == 0)
             return Tv(key, out, false);
+        if (strcmp(key, "displayColor") == 0)
+            return DisplayColor(out, false);
+        if (strcmp(key, "zoom") == 0)
+            return Zoom(out, false);
         if (strcmp(key, "brightness") == 0 || strcmp(key, "autoBrightness") == 0)
             return Brightness(key, out, false);
+        if (strcmp(key, "pairedControllers") == 0) {
+            Session btm(btmsysInitialize, btmsysExit);
+            u8 count = 0;
+            if (!btm || R_FAILED(btmsysGetPairedGamepadCount(&count)))
+                return false;
+            *out = count;
+            return true;
+        }
+        if (strcmp(key, "handheldPads") == 0) {
+            *out = hidGetNpadStyleSet(HidNpadIdType_Handheld) != 0;
+            return true;
+        }
         if (strcmp(key, "docked") == 0) {
             const bool docked = Docked();
             bool bluetooth = true;
@@ -527,6 +585,13 @@ namespace settings {
             *out = (a.settings.flags & SetSysUserSelectorFlag_SkipsIfSingleUser) != 0;
             return true;
         }
+        if (strcmp(key, "keyboardLayout") == 0) {
+            SetKeyboardLayout layout = SetKeyboardLayout_EnglishUs;
+            if (R_FAILED(setsysGetKeyboardLayout(&layout)))
+                return false;
+            *out = (int)layout;
+            return true;
+        }
         if (strcmp(key, "theme") == 0) {
             ColorSetId id = ColorSetId_Light;
             if (R_FAILED(setsysGetColorSetId(&id)))
@@ -563,6 +628,12 @@ namespace settings {
                 return setsys && R_SUCCEEDED(f.set(value != 0));
             }
         }
+        if (strcmp(key, "clearPairings") == 0) {
+            Session btm(btmsysInitialize, btmsysExit);
+            const Result rc = btm ? btmsysClearGamepadPairingDatabase() : btm.rc;
+            logging::LogLine("[settings] clear pairings rc=0x%X", rc);
+            return R_SUCCEEDED(rc);
+        }
         if (strcmp(key, "languageId") == 0)
             return SetLanguageId(value);
         if (strcmp(key, "netClock") == 0) {
@@ -591,6 +662,10 @@ namespace settings {
         if (strcmp(key, "tvResolution") == 0 || strcmp(key, "rgbRange") == 0 || strcmp(key, "tvPowerLink") == 0
             || strcmp(key, "tvBurnIn") == 0)
             return Tv(key, &value, true);
+        if (strcmp(key, "displayColor") == 0)
+            return DisplayColor(&value, true);
+        if (strcmp(key, "zoom") == 0)
+            return Zoom(&value, true);
         if (strcmp(key, "brightness") == 0 || strcmp(key, "autoBrightness") == 0)
             return Brightness(key, &value, true);
         if (strcmp(key, "airplane") == 0)
@@ -612,6 +687,8 @@ namespace settings {
             a.settings.flags = value ? a.settings.flags | bit : a.settings.flags & ~bit;
             return R_SUCCEEDED(setsysSetAccountSettings(a));
         }
+        if (strcmp(key, "keyboardLayout") == 0)
+            return R_SUCCEEDED(setsysSetKeyboardLayout((SetKeyboardLayout)value));
         if (strcmp(key, "theme") == 0)
             return R_SUCCEEDED(setsysSetColorSetId(value ? ColorSetId_Dark : ColorSetId_Light));
         if (strcmp(key, "vibration") == 0)
@@ -631,6 +708,8 @@ namespace settings {
             return btaudio::Text(key, out, cap);
         if (strncmp(key, "inet", 4) == 0)
             return netconfig::Text(key, out, cap);
+        if (strncmp(key, "data", 4) == 0)
+            return datamng::Text(key, out, cap);
         if (strcmp(key, "ip") == 0)
             return wifi::Ip(out, cap) < 0 ? -1 : (int)strlen(out);
         if (strcmp(key, "mac") == 0) {
@@ -733,6 +812,8 @@ namespace settings {
             return btaudio::SetText(key, value);
         if (strncmp(key, "inet", 4) == 0)
             return netconfig::SetText(key, value);
+        if (strncmp(key, "data", 4) == 0)
+            return datamng::SetText(key, value);
         if (strcmp(key, "clock") == 0)
             return SetClock(value);
         if (strcmp(key, "timeZone") == 0) {

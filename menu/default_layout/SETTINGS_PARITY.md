@@ -57,27 +57,33 @@ Status: `[x]` works, `[~]` partly (value only, or not stock's look), `[ ]` missi
 - [ ] Restriction level, per-item restrictions, unlink, delete
 
 ### Accessibility
-- [ ] Change display colors, Zoom, Button mapping (and Quick Settings toggle)
+- [x] Change display colors (Default / Invert Colors / Grayscale), Zoom
+- [x] Button mapping (opens the stock controller applet)
+- [ ] Button mapping in Quick Settings
 
 ### Data Management
-- [ ] Storage meters
-- [ ] Manage software (list, detail, move, delete, verify)
-- [ ] Delete save data; transfer save data; Save Data Cloud
+- [x] Storage meters (split computed from ns, caps and save data sizes; not compared with stock's)
+- [x] Manage Software: list, archive, delete
+- [x] Delete Save Data (per user, or all of a title)
+- [ ] Manage Software: check for corrupt data, prevent auto archiving, move data, sort order
+- [ ] Save Data Cloud; transfer save data
 - [ ] Screenshots and videos (manage, copy)
-- [ ] Move data between memory and card; quick delete (archive)
+- [x] Move data between memory and card (ns command 1310, as the dataErase applet; not yet run on a console)
+- [x] Quick Archive (DtmArchiveApp; not yet run on a console)
 
 ### Users
 - [x] Add user (stock applet)
-- [ ] User list with each user's page (profile, nickname, icon, link account, delete)
+- [x] User list (selecting one opens the stock My Page; reorder is not offered)
 - [~] Skip user selection
 - [ ] Reorder
 
 ### Controllers & Accessories
 - [~] Change grip/order (stock applet), vibration
-- [ ] Disconnect controllers, update controllers
-- [ ] Calibrate sticks, calibrate motion controls
+- [~] Disconnect controllers (hold time not traced from stock), update controllers (untested on console)
+- [~] Calibrate sticks, calibrate motion controls (flow and calls traced from Switch 1; stick screens have stock's step order, animations and sounds, stick-pick ripple left out; second console test pending; custom button mapping not suspended, -/+ hold length and motion reset placement assumed)
 - [ ] Test input devices (buttons, sticks, touch)
-- [ ] Swap A/B, Pro Controller wired communication, USB keyboard language, mouse
+- [~] Pro Controller wired communication, USB keyboard language (untested on console)
+- [ ] Swap A/B and mouse (Switch 2 only)
 
 ### Audio
 - [ ] Output and input selection, TV sound, mute when headphones disconnect
@@ -96,7 +102,8 @@ Status: `[x]` works, `[~]` partly (value only, or not stock's look), `[ ]` missi
 - [ ] Owner and nickname, delete game data, reset
 
 ### Themes
-- [~] Basic Light / Basic Dark
+- [x] Basic Light / Basic Dark
+- [x] Basic Black (not stock: black background for OLED screens)
 
 ### Notifications
 - [~] Download and sound switches

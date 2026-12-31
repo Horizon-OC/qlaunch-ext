@@ -38,6 +38,7 @@ namespace S2Manage {
         bool s_started = false;  /* the job runs */
         bool s_hadData = false;
         bool s_held = false;     /* this module holds the title list */
+        int s_remove = 0;        /* from Manage Software: 1 keeps the icon, 2 does not; 0 asks which */
 
         void Hold(int mode)
         {
@@ -58,6 +59,9 @@ namespace S2Manage {
                 s_step = StepIdle;
             } else if (data & kCardInserted) {
                 Show(StepNotice, "OptEjectCardBeforeApplicationDelete");
+            } else if (s_remove) {
+                S2Dialog::SetTitle(s_title);
+                Show(StepConfirm, s_remove == 1 ? "DataArchive" : "DataDeleteAll");
             } else {
                 S2Dialog::SetTitle(s_title);
                 Show(StepConfirm, !s_hadData ? "OptConfirmApplicationIconDelete"
@@ -68,10 +72,12 @@ namespace S2Manage {
         void Press(const char *button)
         {
             if (s_step == StepConfirm && strcmp(button, "delete") == 0) {
-                s_task = S2Dialog::Checked() ? kTaskDeleteData : kTaskDelete;
+                const bool keep = s_remove ? s_remove == 1 : S2Dialog::Checked();
+                s_task = keep ? kTaskDeleteData : kTaskDelete;
                 s_started = false;
                 Hold(kHoldAndNoHome);
-                S2Dialog::Open(s_host, "OptWaitingApplicationDelete");
+                S2Dialog::Open(s_host, s_remove == 1 ? "DataArchiving"
+                                       : s_remove == 2 ? "DataDeleting" : "OptWaitingApplicationDelete");
                 s_step = StepDelete;
             } else if (s_step == StepConfirm || s_step == StepNotice) {
                 s_step = StepIdle;
@@ -95,7 +101,8 @@ namespace S2Manage {
                 s_step = StepFailed;
             } else {
                 Hold(kHold);
-                S2Dialog::Open(s_host, s_hadData ? "OptApplicationDeleteEnd" : "OptApplicationIconDeleteEnd");
+                S2Dialog::Open(s_host, s_remove == 1 ? "DataArchived"
+                                       : s_hadData ? "OptApplicationDeleteEnd" : "OptApplicationIconDeleteEnd");
                 s_step = StepDeleted;
             }
         }
@@ -124,11 +131,13 @@ namespace S2Manage {
 
     bool StartDelete(const MenuHostApi *host, u64 titleId)
     {
+        s_remove = 0;
         return Start(host, titleId, false);
     }
 
     bool StartTransfer(const MenuHostApi *host, u64 titleId)
     {
+        s_remove = 0;
         return Start(host, titleId, true);
     }
 
@@ -180,6 +189,12 @@ namespace S2Manage {
             return s_task == kTaskDeleteData && s_hadData ? Emptied : Deleted;
         }
         return s_step == StepIdle ? Done : Busy;
+    }
+
+    bool StartRemove(const MenuHostApi *host, u64 titleId, bool keepIcon)
+    {
+        s_remove = keepIcon ? 1 : 2;
+        return Start(host, titleId, false);
     }
 
 } /* namespace S2Manage */

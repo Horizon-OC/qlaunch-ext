@@ -15,7 +15,7 @@ namespace Touch {
         constexpr float kTapMaxTime = 0.35f;
 
         /// @brief Tap slop in design pixels (matches layout kTouchSlop).
-        constexpr float kTapSlop = 10.0f;
+        constexpr float kTapSlop = 20.0f; /* stock: a finger 20 design units from where it came down drags */
 
         /// @brief Tap event lifetime in seconds (bounds staleness).
         constexpr float kTapExpiry = 0.5f;

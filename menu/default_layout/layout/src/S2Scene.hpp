@@ -36,6 +36,9 @@ namespace S2Scene {
     /// @brief The menu is back in front of the software.
     void Return(const MenuHostApi *host);
 
+    /// @brief The cue of the HOME Button.
+    void PlayHome();
+
     /// @brief What covers the whole screen on the way to software and back. Draw it last.
     void DrawFade(const MenuHostApi *host);
 

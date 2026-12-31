@@ -94,6 +94,7 @@ qext_arena_free_bytes
 qext_arena_size
 qext_battery_charging
 qext_battery_percent
+qext_calibrate
 qext_colorset
 qext_connection_type
 qext_display_size
@@ -134,6 +135,7 @@ qext_title_data
 qext_title_ejected
 qext_title_gamecard
 qext_title_icon
+qext_title_icon_by_id
 qext_title_icon_size
 qext_title_id
 qext_title_installed
@@ -171,6 +173,7 @@ qext_wifi_set_proxy
 qext_wifi_signal
 qext_wifi_status
 qext_wifi_test_start
+remove
 sinf
 snprintf
 sqrtf

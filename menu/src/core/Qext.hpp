@@ -430,7 +430,9 @@ extern "C" {
     int qext_setting_get(const char *key, int *out);
     int qext_setting_set(const char *key, int value);
     int qext_setting_text(const char *key, char *out, unsigned cap);
+    int qext_title_icon_by_id(unsigned long long titleId, void *outputBuffer, unsigned bufferCapacity);
     int qext_setting_set_text(const char *key, const char *value);
+    int qext_calibrate(int op, int pad, int arg, int out[2]);
 
     /* A user's nickname (UTF-8). Returns its length, -1 without one. */
     int qext_account_name(AccountUid uid, char *out, unsigned cap);

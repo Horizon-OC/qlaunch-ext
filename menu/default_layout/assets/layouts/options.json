@@ -7,8 +7,8 @@
  "sprites": "options.sprites.json",
 
  "palette": {
-  "Bg":                {"light": "#ebebeb", "dark": "#1c1c1c"},
-  "BgPlate":           {"light": "#f4f4f4", "dark": "#2e2e2e"},
+  "Bg":                {"light": "#ebebeb", "dark": "#1c1c1c", "black": "#000000"},
+  "BgPlate":           {"light": "#f4f4f4", "dark": "#2e2e2e", "black": "#1c1c1c"},
   "BgDialogPlate":     {"light": "#fafafa", "dark": "#3e3e3e"},
   "BgSelect":          {"light": "#f8f8f8", "dark": "#3c3c3c"},
   "BgInvalid":         {"light": "#e0e0e0", "dark": "#262626"},

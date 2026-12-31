@@ -15,7 +15,7 @@ namespace S2Dialog {
 
     namespace {
 
-        constexpr int kMaxDialogs = 80;
+        constexpr int kMaxDialogs = 160;
         constexpr int kMaxButtons = 4;
 
         /* Left and right share the bottom row; the others have a row of their own. */
@@ -443,6 +443,9 @@ namespace S2Dialog {
 
         float CursorPart(const InOut &c, int button)
         {
+            if (CursorHidden()) {
+                return 0.0f;
+            }
             return Clamp01(button == s_focus ? Eval(c.in, (float)s_cursorFrame, 1.0f)
                            : button == s_last ? Eval(c.out, (float)s_cursorFrame, 0.0f) : 0.0f);
         }
@@ -848,13 +851,16 @@ namespace S2Dialog {
             const Kind kind = dialog.buttons[index].kind;
             const Box b = ButtonBox(dialog, index);
             const float line = CursorPart(s.cursor, index);
+            if (index == s_focus) {
+                Aim((float)b.x + (float)b.w * 0.5f);
+            }
             float light = index == s_pressed ? Eval(s.decide, (float)s_decideFrame, 0.0f) : 0.0f;
             if (index == s_touched) {
                 light = fmaxf(light, Eval(s_touching ? s.touch.in : s.touch.out, (float)s_touchFrame, 0.0f));
             }
             if (light > 0.0f) {
                 SetOpacity(opacity * Clamp01(light));
-                FillButton(kind, b, Col(s.textColor));
+                FillButton(kind, b, Highlight());
             }
             if (line > 0.0f) {
                 static const char *const kLines[] = { "dlg_line", "dlg_linel", "dlg_liner", "dlg_linem", "dlg_linem", "dlg_lineex", "dlg_linem" };
@@ -915,7 +921,8 @@ namespace S2Dialog {
         {
             s_pressed = button;
             s_decideFrame = 0;
-            Play(clip);
+            /* A check box is one of stock's toggle buttons. */
+            Play(s_dialog->buttons[button].kind == KindCheck ? Cue().toggleDecide : clip);
             if (s_dialog->buttons[button].kind == KindCheck) {
                 s_checked = !s_checked;
                 s_checkFrame = 0;
@@ -946,12 +953,16 @@ namespace S2Dialog {
                     s_touched = button;
                     s_touchFrame = 0;
                     s_finger = touches[i].fingerId;
+                    Play(s_sheet.touchClip);
                 }
                 if (s_touching && touches[i].fingerId == s_finger) {
                     t = &touches[i];
                 }
             }
             if (s_touching && (!t || t->phase == kLayoutTouchUp || ButtonAt(t->x, t->y) != s_touched)) {
+                if (t && t->phase != kLayoutTouchUp) {
+                    Play(Cue().untouch);
+                }
                 s_touching = false;
                 s_touchFrame = 0;
             }
@@ -1177,7 +1188,7 @@ namespace S2Dialog {
             const int to = Neighbour(dy ? 0 : dx, dy);
             if (to >= 0) {
                 Focus(to);
-                Play(s.moveClip);
+                Play(s_dialog->buttons[to].kind == KindCheck ? Cue().toggle[0] : s.moveClip);
             } else {
                 s_limitX = dy ? 0 : dx;
                 s_limitY = dy;

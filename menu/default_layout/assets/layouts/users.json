@@ -32,7 +32,7 @@
   ]
  },
  "sounds": {"cursor": "Cmn_UserIconBtn_Cursor", "cursorRepeat": "Cmn_UserIconBtn_Cursor_Repeat",
-            "decide": "Cmn_UserIconBtn_Decide", "limit": "Cmn_UserIconBtn_Cursor_Invalid",
+            "decide": "Cmn_UserIconBtn_Decide", "limit": "Cmn_Btn_Cursor_Limit",
             "cancel": "Cmn_Shortcut_Cancel", "skip": "Cmn_Btn_Decide", "invalid": "Cmn_Btn_Decide_Invalid",
             "touch": "Cmn_Btn_Touch", "add": "Cmn_Btn_Decide"},
  "animations": {
@@ -49,8 +49,8 @@
   {"name": "A_Users", "type": "userSelect", "header": "Who's using the software?", "skip": "Skip",
    "color": "BgDialog", "textColor": "FgMain", "discColor": "BgFill",
    "sheetY": 450, "headerY": 526, "headerSize": 34, "usersY": 724,
-   "tile": 180, "gap": 32, "picture": 180, "pictureDy": 0, "nameDy": 114, "nameSize": 32, "nameWidth": 194,
-   "cursorW": 216, "cursorH": 288,
+   "tile": 180, "gap": 32, "picture": 180, "pictureDy": 0, "nameDy": 124, "nameSize": 32, "nameWidth": 194,
+   "cursorW": 216, "cursorH": 288, "pictureCursor": 204,
    "scrollDelay": 60, "scrollSpeed": 2.4725, "scrollGap": 83.2,
    "add": {"disc": 84, "icon": 64, "w": 140, "cursor": 96, "color": "FgSub", "max": 8, "spacer": 120, "spacerTight": 24},
    "skipRaise": 130, "skipY": 880, "skipW": 360, "skipH": 80, "skipSize": 32},

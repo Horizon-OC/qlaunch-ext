@@ -1,7 +1,9 @@
 /* qlaunch-ext (C) 2026 Souldbminer */
 /* Licensed under the GPLv2         */
 
+#include "S2Motion.hpp"
 #include "S2Users.hpp"
+#include "S2Dialog.hpp"
 #include "S2Kit.hpp"
 #include "MenuHost.hpp"
 #include "LayoutApi.hpp"
@@ -27,12 +29,12 @@ namespace S2Users {
             int color, textColor, discColor;
             float sheetY, headerY, usersY;
             int headerSize, nameSize, skipSize;
-            float tile, gap, picture, pictureDy, nameDy, nameWidth, cursorW, cursorH;
+            float tile, gap, picture, pictureDy, nameDy, nameWidth, cursorW, cursorH, pictureCursor;
             float scrollDelay, scrollSpeed, scrollGap;
             float skipRaise, skipY, skipW, skipH;
             float addDisc, addIcon, addW, addCursor, spacer, spacerTight;
             int addColor, addMax;
-            char addClip[kClipName];
+            char addClip[kClipName], touchClip[kClipName];
 
             float lineX, lineY, lineW;
             int lineColor;
@@ -72,6 +74,7 @@ namespace S2Users {
             StrOf(d, sounds, "cancel", s.cancelClip, kClipName);
             StrOf(d, sounds, "skip", s.skipClip, kClipName);
             StrOf(d, sounds, "add", s.addClip, kClipName);
+            StrOf(d, sounds, "touch", s.touchClip, kClipName);
             const int animations = Jx::ObjGet(d, 0, "animations");
             ReadInOut(d, animations, "mask", s.mask);
             ReadInOut(d, animations, "sheet", s.sheet);
@@ -104,11 +107,12 @@ namespace S2Users {
                     s.gap = NumOr(d, e, "gap", 32.0f);
                     s.picture = NumOr(d, e, "picture", 180.0f);
                     s.pictureDy = NumOr(d, e, "pictureDy", -36.0f);
-                    s.nameDy = NumOr(d, e, "nameDy", 96.0f);
+                    s.nameDy = NumOr(d, e, "nameDy", 124.0f);
                     s.nameSize = (int)NumOr(d, e, "nameSize", 32.0f);
                     s.nameWidth = NumOr(d, e, "nameWidth", 194.0f);
                     s.cursorW = NumOr(d, e, "cursorW", 216.0f);
                     s.cursorH = NumOr(d, e, "cursorH", 288.0f);
+                    s.pictureCursor = NumOr(d, e, "pictureCursor", 204.0f);
                     s.scrollDelay = NumOr(d, e, "scrollDelay", 60.0f);
                     s.scrollSpeed = NumOr(d, e, "scrollSpeed", 2.4725f);
                     s.scrollGap = NumOr(d, e, "scrollGap", 83.2f);
@@ -261,17 +265,20 @@ namespace S2Users {
 
         float CursorAlpha(int index)
         {
+            if (CursorHidden()) {
+                return 0.0f;
+            }
             const Curve &c = index == s_focus ? s.cursor.in : s.cursor.out;
             return index == s_focus || index == s_last
                 ? Clamp01(Eval(c, (float)s_cursorFrame, index == s_focus ? 1.0f : 0.0f)) : 0.0f;
         }
 
-        void Cursor(const char *line, const char *shadow, int radius, const Box &b, float alpha, float opacity)
+        void Cursor(const char *line, const char *shadow, int radius, const Box &b, float alpha, float opacity, bool round = false)
         {
             if (alpha > 0.0f) {
                 SetOpacity(opacity * alpha);
                 Shadow(shadow, radius, b.x, b.y, b.w, b.h);
-                CursorLine(line, b.x, b.y, b.w, b.h, radius);
+                CursorLine(line, b.x, b.y, b.w, b.h, radius, round);
                 SetOpacity(opacity);
             }
         }
@@ -309,9 +316,13 @@ namespace S2Users {
         void DrawUser(int index, float dy, float opacity)
         {
             const float cx = TileX(index), cy = s.usersY + dy;
-            const Box card = Snap(cx - s.cursorW * 0.5f, cy - s.cursorH * 0.5f, s.cursorW, s.cursorH);
             const Box disc = Snap(cx - s.picture * 0.5f, cy + s.pictureDy - s.picture * 0.5f, s.picture, s.picture);
-            Cursor("sel_line", "sel_line_sh", 11, card, CursorAlpha(index), opacity);
+            const Box ring = Snap(cx - s.pictureCursor * 0.5f, cy + s.pictureDy - s.pictureCursor * 0.5f,
+                                  s.pictureCursor, s.pictureCursor);
+            if (index == s_focus) {
+                Aim((float)ring.x + (float)ring.w * 0.5f);
+            }
+            Cursor("sel_line", "sel_line_sh", 68, ring, CursorAlpha(index), opacity, true);
             Shadow("pic_sh", 60, disc.x, disc.y, disc.w, disc.h);
             Nine("pic_base", disc.x, disc.y, disc.w, disc.h, Col(s.discColor));
             const int slot = s_host->avatarPicture(index);
@@ -320,8 +331,15 @@ namespace S2Users {
             }
             if (index == s_pressed) {
                 SetOpacity(opacity * Clamp01(Eval(s.decide, (float)s_frame, 0.0f)));
-                Nine("pic_base", disc.x, disc.y, disc.w, disc.h, Col(s.textColor));
+                Nine("pic_base", disc.x, disc.y, disc.w, disc.h, Highlight());
                 SetOpacity(opacity);
+            }
+            const float lit = S2Dialog::IsOpen() ? 0.0f
+                              : Lit(kLitCard + (unsigned)index, Snap(cx - s.cursorW * 0.5f, cy - s.cursorH * 0.5f,
+                                                                     s.cursorW, s.cursorH));
+            if (lit > 0.0f) {
+                /* LCmnBtnSelectPlayer's L_Overlay: a circle, margin 6 around the picture. */
+                Nine("lit_card", disc.x - 4, disc.y - 4, disc.w + 8, disc.h + 8, Highlight(), lit);
             }
             Name(s_host->avatarName(index), index, cx, cy + s.nameDy);
         }
@@ -334,14 +352,24 @@ namespace S2Users {
             Nine("add_base", disc.x, disc.y, disc.w, disc.h, Col(s.discColor));
             if (s_pressed == Count()) {
                 SetOpacity(opacity * Clamp01(Eval(s.decide, (float)s_frame, 0.0f)));
-                Nine("add_base", disc.x, disc.y, disc.w, disc.h, Col(s.textColor));
+                Nine("add_base", disc.x, disc.y, disc.w, disc.h, Highlight());
                 SetOpacity(opacity);
+            }
+            const float lit = S2Dialog::IsOpen() ? 0.0f
+                              : Lit(kLitCard + (unsigned)Count(),
+                                    Snap(cx - s.addW * 0.5f, cy - s.addCursor * 0.5f, s.addW, s.addCursor));
+            if (lit > 0.0f) {
+                /* LCmnBtnAdd's L_Overlay fills the button of 90, around the base of 84. */
+                Nine("lit_add", disc.x - 2, disc.y - 2, disc.w + 4, disc.h + 4, Highlight(), lit);
             }
             const Sprite *icon = Find("add_icon");
             if (icon) {
                 Put("add_icon", Col(s.addColor), disc.x + disc.w / 2 - icon->w / 2, disc.y + disc.h / 2 - icon->h / 2);
             }
-            Cursor("add_line", "add_line_sh", 32, ring, CursorAlpha(Count()), opacity);
+            if (s_focus == Count()) {
+                Aim((float)ring.x + (float)ring.w * 0.5f);
+            }
+            Cursor("add_line", "add_line_sh", 32, ring, CursorAlpha(Count()), opacity, true);
         }
 
         Box SkipBox(float dy)
@@ -434,8 +462,15 @@ namespace S2Users {
             Nine("skip", b.x, b.y, b.w, b.h, Col(s.discColor));
             if (s_pressed == kSkip) {
                 SetOpacity(opacity * Clamp01(Eval(s.decide, (float)s_frame, 0.0f)));
-                Nine("skip", b.x, b.y, b.w, b.h, Col(s.textColor));
+                Nine("skip", b.x, b.y, b.w, b.h, Highlight());
                 SetOpacity(opacity);
+            }
+            const float lit = S2Dialog::IsOpen() ? 0.0f : Lit(kLitCard + 0xFF, b);
+            if (lit > 0.0f) {
+                Nine("skip", b.x, b.y, b.w, b.h, Highlight(), lit);
+            }
+            if (s_focus == kSkip) {
+                Aim((float)ring.x + (float)ring.w * 0.5f);
             }
             Cursor("skip_line", "skip_line_sh", 31, ring, CursorAlpha(kSkip), opacity);
             Centered(s.skipSize, s.skip, 960.0f, s.skipY + dy, Col(s.textColor));
@@ -445,16 +480,20 @@ namespace S2Users {
         PlayerLights(s.lightsX, s.lightsY + dy, Col(s.onColor), Col(s.glowColor), Col(s.offColor));
         Controller(s.padX, s.padY + dy, Col(s.padColor));
         float right = s.hintsX;
-        Hint(right, s.hintsY + dy, "\xEE\x83\xA0", s.okText, Col(s.hintColor));
-        Hint(right, s.hintsY + dy, "\xEE\x83\xA1", s.backText, Col(s.hintColor));
+        const bool live = !S2Dialog::IsOpen();
+        Hint(right, s.hintsY + dy, "\xEE\x83\xA0", s.okText, Col(s.hintColor), live);
+        Hint(right, s.hintsY + dy, "\xEE\x83\xA1", s.backText, Col(s.hintColor), live);
         SetOpacity(1.0f);
+    }
+
+    namespace {
+        int s_finger = -1; /* the one on a card, or -1 */
+        float s_fingerX = 0.0f, s_fingerY = 0.0f;
     }
 
     int Input(const MenuHostApi *host, unsigned long long down, unsigned long long held,
               const LayoutTouch *touches, int touchCount)
     {
-        (void)touches;
-        (void)touchCount;
         s_host = host;
         float x = 0.0f, y = 0.0f;
         const bool tapped = host->takeTap(&x, &y) != 0;
@@ -496,6 +535,33 @@ namespace S2Users {
         const unsigned long long moves = down | (repeat ? held : 0);
 
         const float upper = -Raise();
+        for (int i = 0; touches && i < touchCount; i++) {
+            /* A finger that wanders lets go of what it touched. */
+            if (s_finger >= 0 && (int)touches[i].fingerId == s_finger) {
+                if (touches[i].phase == kLayoutTouchUp) {
+                    s_finger = -1;
+                } else if (fabsf(touches[i].x - s_fingerX) >= S2Motion::kDragStart
+                           || fabsf(touches[i].y - s_fingerY) >= S2Motion::kDragStart) {
+                    Play(Cue().untouch);
+                    s_finger = -1;
+                }
+            }
+            if (touches[i].phase != kLayoutTouchDown) {
+                continue;
+            }
+            const float tx = touches[i].x, ty = touches[i].y;
+            bool hit = (CanAdd() && Inside(tx, ty, AddX(), s.usersY + upper, s.addW, s.addCursor))
+                       || (s_canSkip && Inside(tx, ty, 960.0f, s.skipY, s.skipW, s.skipH));
+            for (int k = 0; k < count && !hit; k++) {
+                hit = Inside(tx, ty, TileX(k), s.usersY + upper, s.cursorW, s.cursorH);
+            }
+            if (hit) {
+                s_finger = (int)touches[i].fingerId;
+                s_fingerX = tx;
+                s_fingerY = ty;
+                Play(s.touchClip);
+            }
+        }
         if (tapped) {
             for (int i = 0; i < count; i++) {
                 if (Inside(x, y, TileX(i), s.usersY + upper, s.cursorW, s.cursorH)) {

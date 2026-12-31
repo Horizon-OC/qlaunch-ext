@@ -7,6 +7,9 @@
 #pragma once
 #include <switch.h>
 
+/* main.cpp: the open default display, 0 if there is none. */
+u64 DefaultDisplayId();
+
 namespace settings {
 
     /// @return False when the name is unknown or the system refuses; out is left alone then.

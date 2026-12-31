@@ -11,7 +11,7 @@ extern "C" {
 #endif
 
     /// @brief Version of these exports and of MenuHostApi. Bump it when either changes.
-    constexpr int kLayoutApiVersion = 15;
+    constexpr int kLayoutApiVersion = 20;
 
     /// @brief Touch phases, matching Touch::kTouchDown/Held/Up.
     constexpr int kLayoutTouchDown = 0;

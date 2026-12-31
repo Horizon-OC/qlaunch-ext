@@ -2,33 +2,37 @@
  "format": "qlaunch-sound-links",
  "version": 1,
  "elements": {
+  "LSetKeyMeter": {
+   "finish": "Cmn_Info_Accept_Command",
+   "hold": "Set_KeyMeter_Hold"
+  },
   "CmnDlgBase": {
-   "CLink_もう一度リクエストを送りますか？": {"clip": "Ptcl_Info_GameLimitation", "delay": 35},
-   "CLink_カメラの使用はみまもり設定で制限されています": {"clip": "Ptcl_Info_GameLimitation", "delay": 35},
-   "CLink_ビデオ通話をするには許可が必要です": {"clip": "Ptcl_Info_GameLimitation", "delay": 35},
-   "CLink_選んだ「カメラで映す範囲」はみまもり設定で制限されています": {"clip": "Ptcl_Info_GameLimitation", "delay": 35},
-   "Campus_おうちの方にリクエスト中です": {"clip": "Ptcl_Info_GameLimitation", "delay": 35},
-   "Campus_ビデオチャット利用制限": {"clip": "Ptcl_Info_GameLimitation", "delay": 35},
-   "Campus_ビデオチャット許可": {"clip": "Ptcl_Info_GameLimitation", "delay": 35},
-   "Campus_許可されていないフレンドが非表示": {"clip": "Ptcl_Info_GameLimitation", "delay": 35},
-   "Campus_許可リクエストを送信しますか？": {"clip": "Ptcl_Info_GameLimitation", "delay": 35},
-   "Home_みまもりON": {"clip": "Ptcl_Info_On", "delay": 35},
-   "Home_みまもりホワイトリスト": {"clip": "Ptcl_Info_On", "delay": 35},
-   "Home_ゲーム起動制限": {"clip": "Ptcl_Info_GameLimitation", "delay": 35},
-   "Home_ゲーム起動制限_00": {"clip": "Ptcl_Info_GameLimitation", "delay": 35},
-   "Mig_この本体でまだあそぶときは先に進まないでください": {"clip": "Cmn_Info_Dialog_Highlight", "delay": 35},
-   "Set_SDカードが差し込まれました": {"clip": "Cmn_Info_Dialog_Highlight", "delay": 35},
-   "Set_SDカードが抜かれました": {"clip": "Cmn_Info_Dialog_Highlight", "delay": 35},
-   "Set_SDカードを抜いてください": {"clip": "Cmn_Info_Dialog_Highlight", "delay": 35},
-   "Set_みまもり設定の暗証番号が自動で設定されました": {"clip": "Cmn_Info_Dialog_Highlight", "delay": 35},
-   "Splay_CLink_ここからはビデオ許可が必要です": {"clip": "Ptcl_Info_GameLimitation", "delay": 35},
-   "Splay_CLink_もう一度リクエストを送りますか？": {"clip": "Ptcl_Info_GameLimitation", "delay": 35},
-   "Splay_CLink_ビデオ通話が制限されたためおすそわけ通信を中断します": {"clip": "Ptcl_Info_GameLimitation", "delay": 35},
-   "Splay_CLink_ビデオ通話が制限されているためあそべません": {"clip": "Ptcl_Info_GameLimitation", "delay": 35},
-   "Splay_ほかの人との自由なコミュニケーション制限": {"clip": "Ptcl_Info_GameLimitation", "delay": 35},
-   "Start_NAログイン完了": {"clip": "Na_Info_Success", "delay": 35},
-   "VGC_複数枚のバーチャルカードをセットしました": {"clip": "Cmn_Info_Ok", "delay": 35},
-   "open_default": {"clip": "Cmn_Info_Dialog_In", "delay": 10},
+   "CLink_もう一度リクエストを送りますか？": {"clip": "Ptcl_Info_GameLimitation", "delay": 10},
+   "CLink_カメラの使用はみまもり設定で制限されています": {"clip": "Ptcl_Info_GameLimitation", "delay": 10},
+   "CLink_ビデオ通話をするには許可が必要です": {"clip": "Ptcl_Info_GameLimitation", "delay": 10},
+   "CLink_選んだ「カメラで映す範囲」はみまもり設定で制限されています": {"clip": "Ptcl_Info_GameLimitation", "delay": 10},
+   "Campus_おうちの方にリクエスト中です": {"clip": "Ptcl_Info_GameLimitation", "delay": 10},
+   "Campus_ビデオチャット利用制限": {"clip": "Ptcl_Info_GameLimitation", "delay": 10},
+   "Campus_ビデオチャット許可": {"clip": "Ptcl_Info_GameLimitation", "delay": 10},
+   "Campus_許可されていないフレンドが非表示": {"clip": "Ptcl_Info_GameLimitation", "delay": 10},
+   "Campus_許可リクエストを送信しますか？": {"clip": "Ptcl_Info_GameLimitation", "delay": 10},
+   "Home_みまもりON": {"clip": "Ptcl_Info_On", "delay": 10},
+   "Home_みまもりホワイトリスト": {"clip": "Ptcl_Info_On", "delay": 10},
+   "Home_ゲーム起動制限": {"clip": "Ptcl_Info_GameLimitation", "delay": 10},
+   "Home_ゲーム起動制限_00": {"clip": "Ptcl_Info_GameLimitation", "delay": 10},
+   "Mig_この本体でまだあそぶときは先に進まないでください": {"clip": "Cmn_Info_Dialog_Highlight", "delay": 10},
+   "Set_SDカードが差し込まれました": {"clip": "Cmn_Info_Dialog_Highlight", "delay": 10},
+   "Set_SDカードが抜かれました": {"clip": "Cmn_Info_Dialog_Highlight", "delay": 10},
+   "Set_SDカードを抜いてください": {"clip": "Cmn_Info_Dialog_Highlight", "delay": 10},
+   "Set_みまもり設定の暗証番号が自動で設定されました": {"clip": "Cmn_Info_Dialog_Highlight", "delay": 10},
+   "Splay_CLink_ここからはビデオ許可が必要です": {"clip": "Ptcl_Info_GameLimitation", "delay": 10},
+   "Splay_CLink_もう一度リクエストを送りますか？": {"clip": "Ptcl_Info_GameLimitation", "delay": 10},
+   "Splay_CLink_ビデオ通話が制限されたためおすそわけ通信を中断します": {"clip": "Ptcl_Info_GameLimitation", "delay": 10},
+   "Splay_CLink_ビデオ通話が制限されているためあそべません": {"clip": "Ptcl_Info_GameLimitation", "delay": 10},
+   "Splay_ほかの人との自由なコミュニケーション制限": {"clip": "Ptcl_Info_GameLimitation", "delay": 10},
+   "Start_NAログイン完了": {"clip": "Na_Info_Success", "delay": 10},
+   "VGC_複数枚のバーチャルカードをセットしました": {"clip": "Cmn_Info_Ok", "delay": 10},
+   "open_default": {"clip": "Cmn_Info_Dialog_In", "delay": 5},
    "pDecideInvalidKey": "Cmn_Btn_Decide_Invalid",
    "pDecideInvalidTouch": "Cmn_Btn_Touch_Invalid"
   },
@@ -39,12 +43,12 @@
    "pDecideInvalidTouch": "Cmn_Btn_Touch_Invalid"
   },
   "Common": {
-   "Loading_テキスト読み上げON": {"clip": "Cmn_Loading", "delay": 52},
+   "Loading_テキスト読み上げON": {"clip": "Cmn_Loading", "delay": 30},
    "PressInvalidKey": "Cmn_Invalid_Key",
-   "ScrollLimit": {"clip": "Cmn_Scroll_Limit", "delay": 4},
-   "ScrollLimit_Cursor": {"clip": "Cmn_Scroll_Limit", "delay": 4},
-   "ScrollLimit_Mouse": {"clip": "Cmn_Scroll_Limit", "delay": 4},
-   "ScrollLimit_Touch": {"clip": "Cmn_Scroll_Limit", "delay": 4},
+   "ScrollLimit": {"clip": "Cmn_Scroll_Limit", "delay": 1},
+   "ScrollLimit_Cursor": {"clip": "Cmn_Scroll_Limit", "delay": 1},
+   "ScrollLimit_Mouse": {"clip": "Cmn_Scroll_Limit", "delay": 1},
+   "ScrollLimit_Touch": {"clip": "Cmn_Scroll_Limit", "delay": 1},
    "TtsRestart": "Cmn_Info_Accept_SystemCommand",
    "TtsSpeech": "Tts_Data",
    "pAcceptCommand": "Cmn_Info_Accept_SystemCommand"
@@ -70,21 +74,21 @@
   },
   "Home": {
    "In_通常": "Home_Enter",
-   "Insert_1": {"clip": "Home_Btn_IconGame_PostPurchase_1", "delay": 53},
-   "Insert_2": {"clip": "Home_Btn_IconGame_PostPurchase_2", "delay": 53},
-   "Insert_3": {"clip": "Home_Btn_IconGame_PostPurchase_3", "delay": 53},
-   "Insert_4": {"clip": "Home_Btn_IconGame_PostPurchase_4", "delay": 53},
-   "Insert_5": {"clip": "Home_Btn_IconGame_PostPurchase_5", "delay": 53},
-   "Insert_End": {"clip": "Vgc_Card_Insert_End", "delay": 54},
+   "Insert_1": {"clip": "Home_Btn_IconGame_PostPurchase_1", "delay": 61},
+   "Insert_2": {"clip": "Home_Btn_IconGame_PostPurchase_2", "delay": 61},
+   "Insert_3": {"clip": "Home_Btn_IconGame_PostPurchase_3", "delay": 61},
+   "Insert_4": {"clip": "Home_Btn_IconGame_PostPurchase_4", "delay": 61},
+   "Insert_5": {"clip": "Home_Btn_IconGame_PostPurchase_5", "delay": 61},
+   "Insert_End": {"clip": "Vgc_Card_Insert_End", "delay": 78},
    "PressHome": "Home_PressHome",
    "RefleshIn": "Home_Refresh_In",
    "RefreshOut": "Home_Refresh_Out",
-   "move": {"clip": "Vgc_Card_Move", "delay": 50},
+   "move": {"clip": "Vgc_Card_Move", "delay": 32},
    "pDecideInvalidKey": "Cmn_Btn_Decide_Invalid",
    "pDecideInvalidTouch": "Cmn_Btn_Touch_Invalid"
   },
   "HomeStartVgc": {
-   "InfoStartVgc": {"clip": "Cmn_Info_Parts_In", "delay": 12},
+   "InfoStartVgc": {"clip": "Cmn_Info_Parts_In", "delay": 15},
    "pDecideInvalidKey": "Cmn_Btn_Decide_Invalid",
    "pDecideInvalidTouch": "Cmn_Btn_Touch_Invalid"
   },
@@ -860,7 +864,7 @@
    "MUltiSelect_Uncheck_Valid_Repeat": "Cmn_CheckBtn_Uncheck_Repeat",
    "MUltiSelect_Uncheck_Valid_Trig": "Cmn_CheckBtn_Uncheck",
    "MultiSelect_Finish": "Cmn_CheckBtn_FinishMultiMode",
-   "add": {"clip": "Flc_Group_Add", "delay": 22},
+   "add": {"clip": "Flc_Group_Add", "delay": 8},
    "decide_通常時": "Cmn_Btn_Decide",
    "delete": "Flc_Group_Delete",
    "float": "Cmn_SlideList_Float",
@@ -924,9 +928,9 @@
    "decide_cancel": "Cmn_Shortcut_Cancel",
    "decide_normal": "Cmn_GameIconBtn_Decide",
    "delete": "Cmn_GameIconBtn_Delete",
-   "downgrade": {"clip": "Home_Btn_IconGame_Downgrade", "delay": 22},
+   "downgrade": {"clip": "Home_Btn_IconGame_Downgrade", "delay": 8},
    "hover_02": "Cmn_Btn_Hover",
-   "limit": {"clip": "Cmn_Btn_Cursor_Limit", "delay": 4},
+   "limit": {"clip": "Cmn_Btn_Cursor_Limit", "delay": 1},
    "pDecideInvalidKey": "Cmn_Btn_Decide_Invalid",
    "pDecideInvalidTouch": "Cmn_Btn_Touch",
    "physicalCard_Eject": "Home_Btn_IconGame_PhysicalCard_Eject",
@@ -942,7 +946,7 @@
    "splayPict": "Home_Btn_IconGame_Splay_Pict",
    "touch": "Cmn_Btn_Touch",
    "unselect_Touch": "Cmn_Btn_Touch_Unselect",
-   "upgrade": {"clip": "Home_Btn_IconGame_Upgrade", "delay": 22}
+   "upgrade": {"clip": "Home_Btn_IconGame_Upgrade", "delay": 8}
   },
   "LFlcBtnIconGameEdit": {
    "MUltiSelect_Check_Invalid_Repeat": "Cmn_CheckBtn_Check_Repeat",
@@ -1216,10 +1220,10 @@
   },
   "LHomeBtnIconGame": {
    "IconIn_00": "Home_Btn_IconGame_In",
-   "IconIn_01": {"clip": "Home_Btn_IconGame_In", "delay": 4},
-   "IconIn_02": {"clip": "Home_Btn_IconGame_In", "delay": 26},
-   "IconIn_03": {"clip": "Home_Btn_IconGame_In", "delay": 30},
-   "IconIn_04": {"clip": "Home_Btn_IconGame_In", "delay": 34},
+   "IconIn_01": {"clip": "Home_Btn_IconGame_In", "delay": 1},
+   "IconIn_02": {"clip": "Home_Btn_IconGame_In", "delay": 2},
+   "IconIn_03": {"clip": "Home_Btn_IconGame_In", "delay": 3},
+   "IconIn_04": {"clip": "Home_Btn_IconGame_In", "delay": 4},
    "add": "Cmn_GameIconBtn_Add",
    "cardEject": "Home_Btn_IconGame_Card_Eject",
    "cardInsert": "Home_Btn_IconGame_Card_Insert",
@@ -1230,7 +1234,7 @@
    "decide_cancel": "Cmn_Shortcut_Cancel",
    "decide_normal": "Home_Btn_IconGame_Decide_Ounce",
    "delete": "Cmn_GameIconBtn_Delete",
-   "downgrade": {"clip": "Home_Btn_IconGame_Downgrade", "delay": 22},
+   "downgrade": {"clip": "Home_Btn_IconGame_Downgrade", "delay": 8},
    "hover_02": "Cmn_Btn_Hover",
    "limit": "Cmn_Btn_Cursor_Limit",
    "pDecideInvalidKey": "Cmn_Btn_Decide_Invalid",
@@ -1248,7 +1252,7 @@
    "splayPict": "Home_Btn_IconGame_Splay_Pict",
    "touch": "Cmn_Btn_Touch",
    "unselect_Touch": "Cmn_Btn_Touch_Unselect",
-   "upgrade": {"clip": "Home_Btn_IconGame_Upgrade", "delay": 22}
+   "upgrade": {"clip": "Home_Btn_IconGame_Upgrade", "delay": 8}
   },
   "LHomeBtnMyPage": {
    "Limit": "Cmn_Btn_Cursor_Limit",
@@ -1443,13 +1447,13 @@
    "pDecideInvalidTouch": "Cmn_Btn_Touch_Invalid"
   },
   "LVgcInsertEject": {
-   "card_eject": {"clip": "Vgc_Card_Eject", "delay": 30},
+   "card_eject": {"clip": "Vgc_Card_Eject", "delay": 3},
    "card_eject_move": "Vgc_Card_Move",
-   "card_insert_End": {"clip": "Vgc_Card_Insert_End", "delay": 55},
+   "card_insert_End": {"clip": "Vgc_Card_Insert_End", "delay": 7},
    "card_insert_Start": "Vgc_Card_Insert_Start",
    "card_insert_move": "Vgc_Card_Insert_Half",
-   "insert_End": {"clip": "Vgc_Card_Insert_End", "delay": 26},
-   "insert_Start": {"clip": "Vgc_Card_Insert_Start", "delay": 44},
+   "insert_End": {"clip": "Vgc_Card_Insert_End", "delay": 2},
+   "insert_Start": {"clip": "Vgc_Card_Insert_Start", "delay": 6},
    "pDecideInvalidKey": "Cmn_Btn_Decide_Invalid",
    "pDecideInvalidTouch": "Cmn_Btn_Touch_Invalid"
   },
@@ -1465,7 +1469,7 @@
    "pDecideInvalidTouch": "Cmn_Btn_Touch_Invalid"
   },
   "LpatDone": {
-   "Done": {"clip": "Cmn_Info_Complete", "delay": 34},
+   "Done": {"clip": "Cmn_Info_Complete", "delay": 4},
    "pDecideInvalidKey": "Cmn_Btn_Decide_Invalid",
    "pDecideInvalidTouch": "Cmn_Btn_Touch_Invalid"
   },
@@ -1482,19 +1486,19 @@
    "pDecideInvalidTouch": "Cmn_Btn_Touch_Invalid"
   },
   "StartMigCompleted": {
-   "Completed": {"clip": "Cmn_Info_Complete", "delay": 34},
+   "Completed": {"clip": "Cmn_Info_Complete", "delay": 4},
    "pDecideInvalidKey": "Cmn_Btn_Decide_Invalid",
    "pDecideInvalidTouch": "Cmn_Btn_Touch_Invalid"
   },
   "StartMigDlgLargeDetail": {
    "close": "Cmn_Shortcut_Cancel",
-   "open": {"clip": "Cmn_Info_Dialog_In", "delay": 10},
+   "open": {"clip": "Cmn_Info_Dialog_In", "delay": 5},
    "pDecideInvalidKey": "Cmn_Btn_Decide_Invalid",
    "pDecideInvalidTouch": "Cmn_Btn_Touch_Invalid"
   },
   "StartMigDlgLargeSdCard": {
    "close": "Cmn_Shortcut_Cancel",
-   "open": {"clip": "Cmn_Info_Dialog_In", "delay": 10},
+   "open": {"clip": "Cmn_Info_Dialog_In", "delay": 5},
    "pDecideInvalidKey": "Cmn_Btn_Decide_Invalid",
    "pDecideInvalidTouch": "Cmn_Btn_Touch_Invalid"
   },
@@ -1504,7 +1508,7 @@
    "pDecideInvalidTouch": "Cmn_Btn_Touch_Invalid"
   },
   "StartMigStepPairing": {
-   "OperateOtherDevice": {"clip": "Cmn_Info_LookThere", "delay": 44},
+   "OperateOtherDevice": {"clip": "Cmn_Info_LookThere", "delay": 6},
    "pDecideInvalidKey": "Cmn_Btn_Decide_Invalid",
    "pDecideInvalidTouch": "Cmn_Btn_Touch_Invalid"
   },
@@ -1514,14 +1518,14 @@
    "pDecideInvalidTouch": "Cmn_Btn_Touch_Invalid"
   },
   "StartStyleRemoveEffect": {
-   "Wait_L": {"clip": "Start_JoyCon_Eject_Effect", "delay": 40},
-   "Wait_R": {"clip": "Start_JoyCon_Eject_Effect", "delay": 40},
+   "Wait_L": {"clip": "Start_JoyCon_Eject_Effect", "delay": 17},
+   "Wait_R": {"clip": "Start_JoyCon_Eject_Effect", "delay": 17},
    "pDecideInvalidKey": "Cmn_Btn_Decide_Invalid",
    "pDecideInvalidTouch": "Cmn_Btn_Touch_Invalid",
-   "逆挿しの抜き案内_L": {"clip": "Start_JoyCon_Eject_Effect", "delay": 40},
-   "逆挿しの抜き案内_R": {"clip": "Start_JoyCon_Eject_Effect", "delay": 40},
-   "逆挿しの挿し案内_L": {"clip": "Start_JoyCon_Eject_Effect", "delay": 40},
-   "逆挿しの挿し案内_R": {"clip": "Start_JoyCon_Eject_Effect", "delay": 40}
+   "逆挿しの抜き案内_L": {"clip": "Start_JoyCon_Eject_Effect", "delay": 17},
+   "逆挿しの抜き案内_R": {"clip": "Start_JoyCon_Eject_Effect", "delay": 17},
+   "逆挿しの挿し案内_L": {"clip": "Start_JoyCon_Eject_Effect", "delay": 17},
+   "逆挿しの挿し案内_R": {"clip": "Start_JoyCon_Eject_Effect", "delay": 17}
   },
   "StartTopLogo": {
    "pDecideInvalidKey": "Cmn_Btn_Decide_Invalid",
@@ -1555,26 +1559,26 @@
   "VgcDlgLargeFamilyReturn": {
    "balloon": "VGC_Return_Balloon",
    "close": "Cmn_Shortcut_Cancel",
-   "open": {"clip": "Cmn_Info_Dialog_In", "delay": 10},
+   "open": {"clip": "Cmn_Info_Dialog_In", "delay": 5},
    "pDecideInvalidKey": "Cmn_Btn_Decide_Invalid",
    "pDecideInvalidTouch": "Cmn_Btn_Touch_Invalid"
   },
   "VgcDlgLargeHelp": {
    "close": "Cmn_Shortcut_Cancel",
    "decide": "Cmn_Btn_Decide",
-   "open": {"clip": "Cmn_Info_Dialog_In", "delay": 10},
+   "open": {"clip": "Cmn_Info_Dialog_In", "delay": 5},
    "pDecideInvalidKey": "Cmn_Btn_Decide_Invalid",
    "pDecideInvalidTouch": "Cmn_Btn_Touch_Invalid"
   },
   "VgcDlgLargeInsert": {
    "close": "Cmn_Shortcut_Cancel",
-   "open_通常時": {"clip": "Cmn_Info_Dialog_In", "delay": 10},
+   "open_通常時": {"clip": "Cmn_Info_Dialog_In", "delay": 5},
    "pDecideInvalidKey": "Cmn_Btn_Decide_Invalid",
    "pDecideInvalidTouch": "Cmn_Btn_Touch_Invalid"
   },
   "VgcDlgLargeRegister": {
    "close": "Cmn_Shortcut_Cancel",
-   "open": {"clip": "Cmn_Info_Dialog_In", "delay": 10},
+   "open": {"clip": "Cmn_Info_Dialog_In", "delay": 5},
    "pDecideInvalidKey": "Cmn_Btn_Decide_Invalid",
    "pDecideInvalidTouch": "Cmn_Btn_Touch_Invalid"
   },
@@ -1584,7 +1588,7 @@
    "pDecideInvalidTouch": "Cmn_Btn_Touch_Invalid"
   },
   "VgcRegisterStepImg": {
-   "OperateOtherDevice": {"clip": "Cmn_Info_LookThere", "delay": 61},
+   "OperateOtherDevice": {"clip": "Cmn_Info_LookThere", "delay": 40},
    "pDecideInvalidKey": "Cmn_Btn_Decide_Invalid",
    "pDecideInvalidTouch": "Cmn_Btn_Touch_Invalid"
   }

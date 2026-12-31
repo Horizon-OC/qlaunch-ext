@@ -1,4 +1,5 @@
 {"clips": [
+ {"id": "Set_KeyMeter_Hold", "asset": "Set_KeyMeter_Hold", "db": 0.0, "jitter": false},
  {"id": "Cmn_Btn_Decide_Invalid", "asset": "Cmn_Btn_Decide_Invalid", "db": 0.0, "jitter": false},
  {"id": "Cmn_Btn_Touch_Invalid", "asset": "Cmn_Btn_Touch_Invalid", "db": 0.0, "jitter": false},
  {"id": "Cmn_Btn_Touch", "asset": "Cmn_Btn_Touch", "db": 0.0, "jitter": false},
@@ -162,5 +163,17 @@
  {"id": "Flc_Group_Delete", "asset": "Flc_Group_Delete", "db": 0.0, "jitter": false},
  {"id": "Flc_Group_Add", "asset": "Flc_Group_Add", "db": 0.0, "jitter": false},
  {"id": "Cmn_NavBtn_Cursor_Repeat", "asset": "Cmn_NavBtn_Cursor_Repeat", "db": 0.0, "jitter": false},
- {"id": "Cmn_NavBtn_Cursor", "asset": "Cmn_NavBtn_Cursor", "db": 0.0, "jitter": false}
+ {"id": "Cmn_NavBtn_Cursor", "asset": "Cmn_NavBtn_Cursor", "db": 0.0, "jitter": false},
+ {"id": "Cmn_SelectBtn_Cursor", "asset": "Cmn_SelectBtn_Cursor", "db": 0.0, "jitter": false},
+ {"id": "Cmn_SelectBtn_Cursor_Repeat", "asset": "Cmn_SelectBtn_Cursor_Repeat", "db": 0.0, "jitter": false},
+ {"id": "Cmn_ToggleBtn_Check", "asset": "Cmn_ToggleBtn_Check", "db": 0.0, "jitter": false},
+ {"id": "Cmn_ToggleBtn_Uncheck", "asset": "Cmn_ToggleBtn_Uncheck", "db": 0.0, "jitter": false},
+ {"id": "Cmn_SliderBtn_Cursor", "asset": "Cmn_SliderBtn_Cursor", "db": 0.0, "jitter": false},
+ {"id": "Cmn_SliderBtn_Cursor_Repeat", "asset": "Cmn_SliderBtn_Cursor_Repeat", "db": 0.0, "jitter": false},
+ {"id": "Cmn_Slider_MoveStart", "asset": "Cmn_Slider_MoveStart", "db": 0.0, "jitter": false},
+ {"id": "Cmn_Slider_MoveFinish", "asset": "Cmn_Slider_MoveFinish", "db": 0.0, "jitter": false},
+ {"id": "SeSetStickPush", "asset": "SeSetStickPush", "db": 0.0, "jitter": false},
+ {"id": "SeCntStickCheckCenter", "asset": "SeCntStickCheckCenter", "db": -1.4, "jitter": false},
+ {"id": "SeCntStickCheckOut", "asset": "SeCntStickCheckOut", "db": -1.4, "jitter": false},
+ {"id": "SeCntStickSeq", "asset": "SeCntStickSeq", "db": -8.5, "jitter": false}
 ]}

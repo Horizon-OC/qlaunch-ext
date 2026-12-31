@@ -15,6 +15,7 @@
 #include "Json.hpp"
 #include "Icons.hpp"
 #include "Qext.hpp"
+#include "S2Motion.hpp"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -53,7 +54,7 @@ namespace S2Scene {
             char icon[16];
             char label[40];
             char action[20];
-            char cursor[kClipName], decide[kClipName];
+            char cursor[kClipName], cursorRepeat[kClipName], touch[kClipName], decide[kClipName];
         };
 
         /// Element types of the layout file and the keys of their colours.
@@ -97,6 +98,9 @@ namespace S2Scene {
             unsigned repeatDelay, repeatPeriod;   /* held direction, in frames */
             float dragStart;                      /* touch travel that begins a drag */
             char tileCursor[2][2][kClipName];     /* [empty slot][held] */
+            char tileTouch[kClipName];
+            char enterClip[kClipName], homeClip[kClipName];
+            bool entered;
             char cardInsert[kClipName], cardEject[kClipName];
             char virtualInsert[kClipName], virtualEject[kClipName];
             char tileOptions[kClipName];          /* opens the options */
@@ -158,6 +162,11 @@ namespace S2Scene {
         int s_blankSel = -1; /* host selection when it was focused */
         InputRepeat s_repeat = {};
         bool s_dragging = false;
+        bool s_bumped = false;  /* this finger has run into an end of the row */
+        int s_bumpIn = 0;       /* frames until a thrown row gets to its end */
+        int s_pressFinger = -1; /* the one on a button, or -1 */
+        float s_pressX = 0.0f, s_pressY = 0.0f;
+        float s_okLeft = 1e6f, s_optionsLeft = 1e6f, s_closeLeft = 1e6f; /* touch areas of the hints */
         bool s_tracking = false;
         int s_finger = -1;
         float s_dragStartX = 0.0f, s_dragLastX = 0.0f;
@@ -303,6 +312,7 @@ namespace S2Scene {
             StrAt(d, Jx::ObjGet(d, o, "cursorRepeat"), s.tileCursor[0][1], kClipName);
             StrAt(d, Jx::ObjGet(d, o, "emptyCursor"), s.tileCursor[1][0], kClipName);
             StrAt(d, Jx::ObjGet(d, o, "emptyCursorRepeat"), s.tileCursor[1][1], kClipName);
+            StrAt(d, Jx::ObjGet(d, o, "touch"), s.tileTouch, kClipName);
             StrAt(d, Jx::ObjGet(d, o, "cardInsert"), s.cardInsert, kClipName);
             StrAt(d, Jx::ObjGet(d, o, "cardEject"), s.cardEject, kClipName);
             StrAt(d, Jx::ObjGet(d, o, "virtualInsert"), s.virtualInsert, kClipName);
@@ -356,6 +366,8 @@ namespace S2Scene {
             const int sounds = Jx::ObjGet(d, item, "sounds");
             StrAt(d, Jx::ObjGet(d, sounds, "cursor"), e.cursor, sizeof(e.cursor));
             StrAt(d, Jx::ObjGet(d, sounds, "decide"), e.decide, sizeof(e.decide));
+            StrAt(d, Jx::ObjGet(d, sounds, "cursorRepeat"), e.cursorRepeat, sizeof(e.cursorRepeat));
+            StrAt(d, Jx::ObjGet(d, sounds, "touch"), e.touch, sizeof(e.touch));
 
             if (e.kind == KindButton) {
                 s.buttons[s.buttonCount++] = index;
@@ -374,6 +386,10 @@ namespace S2Scene {
 
         bool ReadScreen(const JxDoc &d)
         {
+            const int cues = Jx::ObjGet(d, 0, "sounds");
+            StrOf(d, cues, "enter", s.enterClip, kClipName);
+            StrOf(d, cues, "home", s.homeClip, kClipName);
+
             const int o = Jx::ObjGet(d, 0, "balloon");
             s.titleColor = ColorAt(d, o, "color");
             s.titleWidth = NumOr(d, o, "textWidth", 640.0f);
@@ -798,6 +814,9 @@ namespace S2Scene {
             SetZoom(zoom, cx, cy);
 
             if (selected) {
+                if (s_row == RowTiles) {
+                    Aim(cx);
+                }
                 Shadow("tile_line_sh", 24, x - 8, y - 8, size + 16, size + 16);
                 Nine("tile_fill", x - 4, y - 4, size + 8, size + 8, Col("InnerCursor"));
                 CursorLine("tile_line", x - 8, y - 8, size + 16, size + 16, 12);
@@ -816,6 +835,7 @@ namespace S2Scene {
                 return;
             }
             const bool art = DrawTileBody(row, x, y, size, !selected);
+            const float lit = s_noCursor ? 0.0f : Lit(kLitTile + (unsigned)index, { x, y, size, size });
             if (row) {
                 /* The balloon scales within the tile; both at once does not happen. */
                 DrawPlaying(row->tid, cx, (float)(y + size));
@@ -827,8 +847,12 @@ namespace S2Scene {
             if (pressed >= 0) {
                 const float cover = Clamp01(Eval(s.overlay, (float)pressed, 0.0f));
                 if (cover > 0.0f) {
-                    Nine("tile", x, y, size, size, Col("FgMain"), cover);
+                    Nine("tile", x, y, size, size, Highlight(), cover);
                 }
+            }
+            if (lit > 0.0f) {
+                /* LHomeBtnIconGame's L_Overlay: 394 around the icon of 384, radius 23. */
+                Nine("lit_tile", x - 3, y - 3, size + 7, size + 7, Highlight(), lit);
             }
             if (row && s_leave == LeaveFade && !s_resume && row->tid == s_leaveTitle && s.glow.opacity.count > 0) {
                 DrawGlow(cx, cy);
@@ -846,7 +870,7 @@ namespace S2Scene {
 
         void DrawTiles()
         {
-            int sel = s_row == RowTiles && !s_noCursor ? Slot() : -1;
+            int sel = s_row == RowTiles && !s_noCursor && !CursorHidden() ? Slot() : -1;
             for (int i = 0; i < Slots(); i++) {
                 if (i != sel) {
                     DrawTile(i, false);
@@ -883,7 +907,8 @@ namespace S2Scene {
         void DrawButton(const Element &e)
         {
             const int cx = Round(e.x / kPx), cy = Round(e.y / kPx);
-            if (s_row == RowApplets && !s_noCursor && &e == &Button(s_applet)) {
+            if (s_row == RowApplets && !s_noCursor && !CursorHidden() && &e == &Button(s_applet)) {
+                Aim((float)cx);
                 Nine("applet_base", cx - 38, cy - 38, 76, 76, Col("BgSelect"));
                 Shadow("applet_line_sh", 42, cx - 42, cy - 42, 84, 84);
                 CursorLine("applet_line", cx - 42, cy - 42, 84, 84, 16);
@@ -900,13 +925,20 @@ namespace S2Scene {
                 snprintf(name, sizeof(name), "gear%02u", frame);
             }
             Put(name, Col(e.color), cx, cy);
+            const float lit = s_noCursor ? 0.0f
+                              : Lit(kLitApplet + (unsigned)(&e - &Button(0)), { cx - 40, cy - 40, 80, 80 });
+            if (lit > 0.0f) {
+                /* LHomeBtnApplet*'s L_Overlay: a circle, the button of 114 and a margin of 3. */
+                Nine("lit_applet", cx - 40, cy - 40, 80, 80, Highlight(), lit);
+            }
         }
 
         void DrawUsers(const Element &e)
         {
             for (int i = 0; i < AvatarCount(); i++) {
                 const int cx = Round((e.x + (float)i * e.pitch) / kPx), cy = Round(e.y / kPx);
-                if (s_row == RowAvatars && !s_noCursor && i == s_avatar) {
+                if (s_row == RowAvatars && !s_noCursor && !CursorHidden() && i == s_avatar) {
+                    Aim((float)cx);
                     Shadow("user_line_sh", 34, cx - 34, cy - 34, 68, 68);
                     CursorLine("user_line", cx - 34, cy - 34, 68, 68, 13);
                     char label[sizeof(e.label) + 48];
@@ -926,6 +958,10 @@ namespace S2Scene {
                 if (slot >= 0 && s_host->gfxTexValid(slot)) {
                     Rgb c = art ? Rgb{ 1.0f, 1.0f, 1.0f } : Col("FgSub");
                     Picture(slot, cx - 27, cy - 27, 54, 54, c);
+                }
+                const float lit = s_noCursor ? 0.0f : Lit(kLitAvatar + (unsigned)i, { cx - 35, cy - 35, 70, 70 });
+                if (lit > 0.0f) {
+                    Nine("user_base", cx - 30, cy - 30, 60, 60, Highlight(), lit);
                 }
             }
         }
@@ -1033,13 +1069,19 @@ namespace S2Scene {
             const Rgb ink = Col(e.color);
             float right = e.x;
             const int sel = Selected();
+            /* Where each hint begins, halfway to the next one; a tap goes by these. */
+            const bool live = !s_noCursor;
+            s_okLeft = s_optionsLeft = s_closeLeft = 1e6f;
             if (s_row != RowTiles || sel >= 0) {
-                Hint(right, e.y, "\xEE\x83\xA0", s.okText, ink);
+                Hint(right, e.y, "\xEE\x83\xA0", s.okText, ink, live);
+                s_okLeft = right + 22.0f;
             }
             if (s_row == RowTiles && sel >= 0) {
-                Hint(right, e.y, "\xEE\x83\xAF", s.optionsText, ink);
+                Hint(right, e.y, "\xEE\x83\xAF", s.optionsText, ink, live);
+                s_optionsLeft = right + 22.0f;
                 if (CanClose(sel)) {
-                    Hint(right, e.y, "\xEE\x83\xA2", s.closeText, ink);
+                    Hint(right, e.y, "\xEE\x83\xA2", s.closeText, ink, live);
+                    s_closeLeft = right + 22.0f;
                 }
             }
         }
@@ -1174,20 +1216,18 @@ namespace S2Scene {
             }
         }
 
-        /// @brief Release of a drag: at most one tile of travel, then settle on a tile edge.
+        /// @brief Release of a drag: at least one tile of travel, further when faster, then settle on a tile edge.
+        /// This is stock's snapping list (AutoAttractOn), which only the HOME row has.
         void Flick()
         {
             const float limit = MaxScroll();
             if (s_scroll <= 0.0f || s_scroll >= limit) {
                 return;
             }
-            float dx = s_samples[0] - s_samples[kTouchSamples - 1];
-            dx = dx > 1024.0f ? 1024.0f : (dx < -1024.0f ? -1024.0f : dx);
-            const float part = fabsf(dx) / 1024.0f;
-            const float speed = fabsf(dx) * (1.0f + 9.0f * part * part);
+            const float dx = S2Motion::Fling(s_samples[0] - s_samples[kTouchSamples - 1], 1024.0f);
             float target = s_scroll, frames = 8.0f;
-            if (speed >= 5.0f) {
-                float d = speed < s.tileSize ? speed : s.tileSize;
+            if (fabsf(s_samples[0] - s_samples[kTouchSamples - 1]) >= S2Motion::kFlingStart) {
+                const float d = fabsf(dx) > s.tileSize ? fabsf(dx) : s.tileSize;
                 target = ClampScroll(s_scroll - (dx < 0.0f ? -d : d));
                 frames = floorf(fabsf(target - s_scroll) / 60.0f) + 8.0f;
             }
@@ -1204,6 +1244,10 @@ namespace S2Scene {
                 target = ClampScroll(s.tileX + (float)i * s.tilePitch - s.lockLeft);
             }
             ScrollTo(target, frames, EaseCubic);
+            /* Thrown into an end: it sounds when the row gets there. */
+            if (!s_bumped && (target <= 0.0f || target >= limit)) {
+                s_bumpIn = (int)frames;
+            }
         }
 
         int NearestApplet(float x)
@@ -1356,7 +1400,8 @@ namespace S2Scene {
                 return;
             }
             index = to;
-            Play(s_row == RowApplets ? Button(index).cursor : s.users->cursor);
+            const auto &to_ = s_row == RowApplets ? Button(index) : *s.users;
+            Play(repeat ? to_.cursorRepeat : to_.cursor);
         }
 
         void EnterRow(int row)
@@ -1387,6 +1432,56 @@ namespace S2Scene {
             return fabsf(x - cx) <= half && fabsf(y - cy) <= half;
         }
 
+        /// @return What a finger on this point sounds like, or NULL where there is nothing.
+        const char *TouchCue(float x, float y)
+        {
+            for (int i = 0; i < Slots(); i++) {
+                if (Inside(x, y, (float)TileFb(i) * kPx + s.tileSize * 0.5f, s.tileY + s.tileSize * 0.5f, s.tileSize * 0.5f)) {
+                    return s.tileTouch;
+                }
+            }
+            for (int i = 0; i < s.buttonCount; i++) {
+                if (Inside(x, y, Button(i).x, Button(i).y, 60.0f)) {
+                    return Button(i).touch;
+                }
+            }
+            for (int i = 0; i < AvatarCount(); i++) {
+                if (Inside(x, y, s.users->x + (float)i * s.users->pitch, s.users->y, 52.0f)) {
+                    return s.users->touch;
+                }
+            }
+            return NULL;
+        }
+
+        void TouchSounds(const LayoutTouch *touches, int count)
+        {
+            if (s_bumpIn > 0 && --s_bumpIn == 0) {
+                Play(Cue().scrollLimit);
+            }
+            for (int i = 0; touches && i < count; i++) {
+                const LayoutTouch &t = touches[i];
+                if (t.phase == kLayoutTouchDown && s_pressFinger < 0) {
+                    const char *cue = TouchCue(t.x, t.y);
+                    if (cue) {
+                        s_pressFinger = (int)t.fingerId;
+                        s_pressX = t.x;
+                        s_pressY = t.y;
+                        Play(cue);
+                        if (cue == s.tileTouch) {
+                            ShowCursor(); /* the game row keeps its cursor, and a tap moves it */
+                        }
+                    }
+                } else if (s_pressFinger == (int)t.fingerId) {
+                    if (t.phase == kLayoutTouchUp) {
+                        s_pressFinger = -1;
+                    } else if (fabsf(t.x - s_pressX) >= s.dragStart || fabsf(t.y - s_pressY) >= s.dragStart) {
+                        Play(Cue().untouch);
+                        s_pressFinger = -1;
+                    }
+                }
+            }
+        }
+
         /// @brief First tap selects, a second tap on the same item activates it.
         void Tap(float x, float y, u64 held)
         {
@@ -1398,42 +1493,36 @@ namespace S2Scene {
                         s_row = RowTiles;
                         FocusSlot(i);
                         BringIntoView(i, s.pressFrames, EaseCubic);
-                        Play(s_sheet.touchClip);
                     }
                     return;
                 }
             }
             for (int i = 0; i < s.buttonCount; i++) {
                 if (Inside(x, y, Button(i).x, Button(i).y, 60.0f)) {
-                    if (s_row == RowApplets && i == s_applet) {
-                        Activate(held);
-                    } else {
-                        s_row = RowApplets;
-                        s_applet = i;
-                        Play(s_sheet.touchClip);
-                    }
+                    /* One tap: the cursor that would show a selection is gone. */
+                    s_row = RowApplets;
+                    s_applet = i;
+                    Activate(held);
                     return;
                 }
             }
             for (int i = 0; i < AvatarCount(); i++) {
                 if (Inside(x, y, s.users->x + (float)i * s.users->pitch, s.users->y, 52.0f)) {
-                    if (s_row == RowAvatars && i == s_avatar) {
-                        Activate(held);
-                    } else {
-                        s_row = RowAvatars;
-                        s_avatar = i;
-                        Play(s_sheet.touchClip);
-                    }
+                    s_row = RowAvatars;
+                    s_avatar = i;
+                    Activate(held);
                     return;
                 }
             }
-            if (!s.hints || y <= s.hints->y - 40.0f) {
+            if (!s.hints || fabsf(y - s.hints->y) > 44.0f || x > s.hints->x + 40.0f) {
                 return;
             }
-            if (x > s.hints->x - 123.0f) {
+            if (x >= s_okLeft) {
                 Activate(held);
-            } else if (x > s.hints->x - 343.0f && s_row == RowTiles && Selected() >= 0) {
+            } else if (x >= s_optionsLeft) {
                 OpenOptions();
+            } else if (x >= s_closeLeft) {
+                AskToClose(0);
             }
         }
 
@@ -1451,6 +1540,8 @@ namespace S2Scene {
                         sample = touches[i].x;
                     }
                     s_anim.active = false; /* a touch stops the row */
+                    s_bumpIn = 0;
+                    s_bumped = false;
                 }
                 if (s_tracking && touches[i].fingerId == s_finger) {
                     t = &touches[i];
@@ -1470,7 +1561,12 @@ namespace S2Scene {
                     s_dragging = true;
                 }
                 if (s_dragging) {
-                    s_scroll = ClampScroll(s_scroll - move);
+                    const float to = s_scroll - move;
+                    if (!s_bumped && MaxScroll() > 0.0f && (to < 0.0f || to > MaxScroll())) {
+                        s_bumped = true;
+                        Play(Cue().scrollLimit);
+                    }
+                    s_scroll = ClampScroll(to);
                 }
                 return;
             }
@@ -1489,6 +1585,11 @@ namespace S2Scene {
         memset(&s, 0, sizeof(s));
         s_row = RowTiles;
         s_applet = s_avatar = 0;
+        /* The cues are every screen's, and some open before the settings do. */
+        S2Kit::ReadLayout(packDir, "common", [](const JxDoc &d) {
+            S2Kit::ReadCues(d);
+            return true;
+        });
         return S2Kit::Load(s_sheet, packDir, "home", ReadScreen);
     }
 
@@ -1581,6 +1682,14 @@ namespace S2Scene {
         s_suspended = host->qextGameRunning() ? host->qextSuspendedTitle() : 0;
         s_playing = {};
         SetFade(s_suspended && host->gamePicture() >= 0 ? FadeHome : FadeBack);
+        if (s_suspended) {
+            PlayHome(); /* HOME over running software */
+        }
+    }
+
+    void PlayHome()
+    {
+        Play(s.homeClip);
     }
 
     void DrawFade(const MenuHostApi *host)
@@ -1648,6 +1757,10 @@ namespace S2Scene {
                const LayoutTouch *touches, int touchCount)
     {
         s_host = host;
+        if (!s.entered) {
+            s.entered = true; /* the first frame: sound is up by now */
+            Play(s.enterClip);
+        }
         if (!Begin(s_sheet, host)) {
             return;
         }
@@ -1662,6 +1775,7 @@ namespace S2Scene {
             s_row = RowTiles;
         }
 
+        TouchSounds(touches, touchCount);
         Drag(touches, touchCount);
         float tapX = 0.0f, tapY = 0.0f;
         if (host->takeTap(&tapX, &tapY)) {

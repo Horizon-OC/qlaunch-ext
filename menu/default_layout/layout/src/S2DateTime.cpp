@@ -5,6 +5,7 @@
 #include "S2Cursor.hpp"
 #include "S2Dialog.hpp"
 #include "S2Motion.hpp"
+#include "S2List.hpp"
 #include "MenuHost.hpp"
 #include "LayoutApi.hpp"
 #include <math.h>
@@ -82,11 +83,8 @@ namespace S2DateTime {
         float s_base = 1.0f, s_opacity = 1.0f, s_dx = 0.0f; /* what is drawn with */
 
         /* The finger. */
-        bool s_touching = false, s_dragged = false;
-        int s_finger = 0;
-        float s_downX = 0.0f, s_downY = 0.0f, s_downScroll = 0.0f;
-        float s_samples[kTouchSamples];
-        int s_sampleCount = 0;
+        S2List::Drag s_drag;   /* a finger on the list */
+        S2List::Glide s_glide; /* a held direction over it */
         Motion s_motion = {};
 
         /* ---- values ---- */
@@ -213,6 +211,21 @@ namespace S2DateTime {
 
         void Light() { s_cursor.Light(Focused()); }
 
+        /// @brief The cue of the cursor arriving on a button, by the stock button it is.
+        const char *ButtonCue(int id, bool repeat)
+        {
+            if (s_view == ViewZones) {
+                return Cue().radio[repeat];
+            }
+            if (s_view == ViewMain) {
+                return id == RowSync ? Cue().toggle[repeat] : Cue().select[repeat];
+            }
+            if (id == kFields) {
+                return Cue().accent[repeat];
+            }
+            return repeat ? s_style.repeatClip : s_style.cursorClip;
+        }
+
         void Limit(int x, int y)
         {
             s_cursor.Limit(x, y);
@@ -246,7 +259,7 @@ namespace S2DateTime {
             s_value[field] = value;
             const int days = DaysIn(s_value[Year], s_value[Month]);
             s_value[Day] = s_value[Day] > days ? days : s_value[Day];
-            Play("Cmn_Slide_LR");
+            Play(Cue().slot[repeat]);
         }
 
         void Apply()
@@ -271,7 +284,7 @@ namespace S2DateTime {
         float Within(float scroll) { return scroll < 0.0f ? 0.0f : scroll > MaxScroll() ? MaxScroll() : scroll; }
 
         /// @brief Where the list goes with the cursor on the chosen row, from where it is heading.
-        float FollowTo(float at)
+        float FollowTo(float at, bool touch = false)
         {
             if (s_choice <= 0) {
                 return 0.0f;
@@ -279,13 +292,13 @@ namespace S2DateTime {
             if (s_choice >= s_zoneCount - 1) {
                 return MaxScroll();
             }
-            return Within(Lock(at, kListPad + (float)s_choice * kRow, kRow, s_area.h, s_style.scrollMargin));
+            return S2List::Follow(at, kListPad + (float)s_choice * kRow, kRow, s_area.h, MaxScroll(), touch);
         }
 
         void Scroll(const Follow &how)
         {
             const float at = s_motion.frame < s_motion.frames ? s_motion.to : s_scroll;
-            const float to = FollowTo(at);
+            const float to = FollowTo(at, &how == &kTouch);
             if (to != at) {
                 Start(s_motion, s_scroll, to, how.frames, how.ease);
             }
@@ -314,7 +327,7 @@ namespace S2DateTime {
                 }
             }
             Light();
-            Play(s_style.radioClip);
+            Play(zone == s_current ? Cue().radioUnchanged : Cue().radioCheck);
             ReadMain();
             s_current = zone;
             Go(ViewMain);
@@ -329,9 +342,9 @@ namespace S2DateTime {
         void Base(const Box &b, int id, Rgb fill) { s_cursor.Base(s_style, b, id, Focused(), fill, s_opacity); }
 
         /// @brief What lies over them: the highlight of a press or a touch, and the cursor.
-        void Cursor(const Box &b, int id, Rgb overlay)
+        void Cursor(const Box &b, int id)
         {
-            s_cursor.Over(s_style, b, id, Focused(), overlay, s_opacity, s_touching);
+            s_cursor.Over(s_style, b, id, Focused(), s_opacity, s_drag.touching);
         }
 
         void Mark(const char *name, float cx, float cy, Rgb c)
@@ -370,7 +383,7 @@ namespace S2DateTime {
             if (value) {
                 Right(kRowSize, value, Left() + s_width - 36.0f, y + kRow * 0.5f, ink.accent);
             }
-            Cursor(b, row, ink.text);
+            Cursor(b, row);
         }
 
         void Toggle(float x, float cy)
@@ -409,7 +422,7 @@ namespace S2DateTime {
             Base(sync, RowSync, ink.focus);
             UiLine(kRowSize, "Synchronize Clock Using the Internet", left + 36.0f, RowTop(RowSync) + kRow * 0.5f, ink.text);
             Toggle(left + s_width - 14.0f - 70.0f, RowTop(RowSync) + kRow * 0.5f);
-            Cursor(sync, RowSync, ink.text);
+            Cursor(sync, RowSync);
             UiLine(kAsideSize, "Keeps date and time correct using the internet.", left + 12.0f, RowTop(RowSync) + kRow + 36.0f, ink.sub);
             HLine(left, RowTop(RowZone) - 16.0f, s_width, ink.rule);
             Button(RowZone, "Time Zone", s_zoneName, ink);
@@ -453,7 +466,7 @@ namespace S2DateTime {
             for (int i = 0; i < s_zoneCount; i++) {
                 const float y = ListTop() + (float)i * kRow - s_scroll;
                 if (y + kRow > s_area.y && y < s_area.y + s_area.h) {
-                    Cursor(Snap(left, y, s_listWidth, kRow), i, ink.text);
+                    Cursor(Snap(left, y, s_listWidth, kRow), i);
                 }
             }
             const float max = MaxScroll();
@@ -465,7 +478,7 @@ namespace S2DateTime {
         }
 
         /* Places of the spinner, from the layout: centre line, arrows and unit under it. */
-        constexpr float kSpinY = 510.0f, kArrow = 128.0f, kUnit = 182.0f, kDigit = 100.0f;
+        constexpr float kSpinY = 510.0f, kArrow = 128.0f, kArrowButton = 76.0f, kUnit = 182.0f, kDigit = 100.0f;
 
         float ColumnWidth(int column) { return s_order[column] == Year ? 200.0f : 148.0f; }
 
@@ -515,13 +528,18 @@ namespace S2DateTime {
         {
             const Turned &turned = s_turned[column];
             const float x = s_columnX[column] + s_dx, y = kSpinY - (float)by * kArrow;
+            Mark(by > 0 ? "spin_up" : "spin_down", x, y, column == s_column ? ink.accent : ink.sub);
+            /* LCmnBtnSlotArw: its two L_Overlay are 76 square, over the arrow. */
+            const Box b = Snap(x - kArrowButton * 0.5f, y - kArrowButton * 0.5f, kArrowButton, kArrowButton);
+            float light = Lit(kLitArrow + (unsigned)(column * 2 + (by > 0 ? 0 : 1)), b);
             if (turned.by == by && (float)turned.frame < (turned.repeat ? s_arrowRepeatFrames : s_arrowFrames)) {
-                const Box b = Snap(x - kDigit * 0.5f, y - kDigit * 0.5f, kDigit, kDigit);
-                SetOpacity(s_opacity * s_arrowLight);
-                Nine("btn_base", b.x, b.y, b.w, b.h, ink.text);
+                light = light > s_arrowLight ? light : s_arrowLight;
+            }
+            if (light > 0.0f) {
+                SetOpacity(s_opacity * light);
+                Nine("btn_base", b.x, b.y, b.w, b.h, Highlight());
                 SetOpacity(s_opacity);
             }
-            Mark(by > 0 ? "spin_up" : "spin_down", x, y, column == s_column ? ink.accent : ink.sub);
         }
 
         void DrawSpin(const S2Document::Ink &ink)
@@ -541,7 +559,7 @@ namespace S2DateTime {
                 Arrow(i, 1, ink);
                 Arrow(i, -1, ink);
                 Middle(kHeaderSize, kUnits[field], x, kSpinY + kUnit, ink.sub);
-                Cursor(column, i, ink.text);
+                Cursor(column, i);
             }
             Middle(s_digitSize, "/", s_sepX[0] + s_dx, kSpinY, ink.sub);
             Middle(s_digitSize, "/", s_sepX[1] + s_dx, kSpinY, ink.sub);
@@ -550,7 +568,7 @@ namespace S2DateTime {
             Nine("btn_base", ok.x, ok.y, ok.w, ok.h, ink.plate);
             Base(ok, kFields, ink.focus);
             Middle(kRowSize, "OK", s_okX + s_dx, kSpinY, ink.text);
-            Cursor(ok, kFields, ink.text);
+            Cursor(ok, kFields);
         }
 
         /* ---- input ---- */
@@ -587,42 +605,22 @@ namespace S2DateTime {
         /// @brief Follow the finger: it lights the button below it; a drag scrolls the list and is not a tap.
         void Track(const LayoutTouch *touches, int count)
         {
-            const LayoutTouch *t = NULL;
-            for (int i = 0; touches && i < count; i++) {
-                if (touches[i].phase == kLayoutTouchDown && !s_touching) {
-                    s_touching = true;
-                    s_dragged = false;
-                    s_finger = touches[i].fingerId;
-                    s_downX = touches[i].x;
-                    s_downY = touches[i].y;
-                    s_downScroll = s_scroll;
-                    s_sampleCount = 0;
-                    s_motion.frames = 0; /* a finger stops a moving list */
-                    s_cursor.touched = ButtonAt(s_downX, s_downY);
-                    s_cursor.touchFrame = 0;
+            if (const LayoutTouch *down = s_drag.Begin(touches, count, s_motion)) {
+                s_glide.Stop();
+                s_cursor.touched = ButtonAt(down->x, down->y);
+                if (s_cursor.touched >= 0) {
+                    Play(Cue().touch);
                 }
-                if (s_touching && touches[i].fingerId == s_finger) {
-                    t = &touches[i];
+                s_cursor.touchFrame = 0;
+            }
+            const bool lifted = s_drag.Follow(touches, count, s_scroll, s_motion, MaxScroll(), s_view == ViewZones);
+            if (s_drag.dragged) {
+                if (s_cursor.touched >= 0) {
+                    Play(Cue().untouch);
                 }
-            }
-            if (!s_touching) {
-                return;
-            }
-            if (t && s_view == ViewZones && (s_dragged || fabsf(t->y - s_downY) > kDragStart)) {
-                s_scroll = Within(s_downScroll + s_downY - t->y);
-                s_dragged = true;
                 s_cursor.touched = -1;
             }
-            if (t) {
-                s_samples[s_sampleCount++ % kTouchSamples] = t->y;
-            }
-            if (!t || t->phase == kLayoutTouchUp) {
-                if (s_dragged && s_sampleCount >= 2 && s_scroll > 0.0f && s_scroll < MaxScroll()) {
-                    int frames = 0;
-                    const float v = Fling(s_samples, s_sampleCount, frames);
-                    Start(s_motion, s_scroll, Within(s_scroll - v), frames, EaseOut);
-                }
-                s_touching = false;
+            if (lifted) {
                 s_cursor.touchFrame = 0;
             }
         }
@@ -635,7 +633,8 @@ namespace S2DateTime {
             } else if (s_view == ViewMain && s_row == RowSync) {
                 Light();
                 if (s_host->settingSet("netClock", !s_sync) != 0) {
-                    Play(s_style.toggleClip);
+                    Play(Cue().toggleDecide);
+                    Play(s_sync ? Cue().toggleOff : Cue().toggleOn);
                     ReadMain();
                     s_toggleFrame = 0;
                 } else {
@@ -643,7 +642,7 @@ namespace S2DateTime {
                 }
             } else if (s_view == ViewSpin && s_column < kFields) {
                 Focus(s_column + 1 == AmPm && !s_half ? kFields : s_column + 1);
-                Play(s_style.cursorClip);
+                Play(ButtonCue(Focused(), false));
             } else if (s_view != ViewMain || s_row == RowZone || !s_sync) {
                 Light();
                 Play(s_style.decideClip);
@@ -671,7 +670,6 @@ namespace S2DateTime {
                 if (s_view == ViewZones) {
                     Scroll(kTouch);
                 } else if (s_view == ViewSpin && id < kFields) {
-                    Play(s_style.cursorClip);
                     return;
                 }
                 Decide();
@@ -704,7 +702,7 @@ namespace S2DateTime {
             if (s_view == ViewZones) {
                 Scroll(repeat ? kRepeat : kPress);
             }
-            Play(repeat ? s_style.repeatClip : s_style.cursorClip);
+            Play(ButtonCue(to, repeat));
         }
 
         void Buttons(const S2Document::Pad &pad)
@@ -713,6 +711,24 @@ namespace S2DateTime {
             const bool up = moves & HidNpadButton_AnyUp, down = moves & HidNpadButton_AnyDown;
             const bool left = moves & HidNpadButton_AnyLeft, right = moves & HidNpadButton_AnyRight;
             const bool repeat = !(pad.down & (HidNpadButton_AnyUp | HidNpadButton_AnyDown | HidNpadButton_AnyLeft | HidNpadButton_AnyRight));
+            if (s_view == ViewZones && !(pad.down & HidNpadButton_A)) {
+                /* A held direction glides over the list; see S2List. */
+                int moved = -1, limit = 0;
+                const bool glides = s_glide.Run(
+                    s_choice, pad.down, pad.held, pad.moves, s_scroll, s_motion, s_area.h, MaxScroll(),
+                    [](int from, int by) { return from + by >= 0 && from + by < s_zoneCount ? from + by : -1; },
+                    [](int i) { return S2List::Span{ kListPad + (float)i * kRow, kRow }; }, moved, limit);
+                if (moved >= 0) {
+                    Focus(moved);
+                    Play(ButtonCue(moved, true));
+                } else if (limit != 0) {
+                    Limit(0, limit);
+                    Play("Cmn_Btn_Cursor_Limit");
+                }
+                if (glides) {
+                    return;
+                }
+            }
             if (pad.down & HidNpadButton_A) {
                 Decide();
             } else if (s_view != ViewSpin) {
@@ -813,7 +829,8 @@ namespace S2DateTime {
         s_view = ViewMain;
         s_row = RowSync;
         s_age = 0;
-        s_touching = s_dragged = false;
+        s_drag.Reset();
+        s_glide.Stop();
         s_motion = {};
         ResetCursor();
         s_change = Enter;
@@ -894,7 +911,7 @@ namespace S2DateTime {
         }
         Track(pad.touches, pad.touchCount);
         if (pad.tapped) {
-            if (!s_dragged) {
+            if (!s_drag.dragged) {
                 Tap(pad.x, pad.y);
             }
             return;

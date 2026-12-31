@@ -9,6 +9,7 @@
 #include "titles.hpp"
 #include "rights.hpp"
 #include "settings.hpp"
+#include "calibration.hpp"
 #include "update.hpp"
 #include "plugins/vtitles.hpp"
 #include "album.hpp"
@@ -47,6 +48,7 @@ extern "C" u64 qext_title_id(int i) { return titles::Id(i); }
 extern "C" int qext_title_name(int i, char *o, unsigned c) { return titles::Name(i, o, c); }
 extern "C" int qext_title_icon_size(int i) { return titles::IconSize(i); }
 extern "C" int qext_title_icon(int i, void *o, unsigned c) { return titles::Icon(i, o, c); }
+extern "C" int qext_title_icon_by_id(unsigned long long t, void *o, unsigned c) { return titles::IconById(t, o, c); }
 extern "C" int qext_title_version(int i, char *o, unsigned c) { return titles::Version(i, o, c); }
 extern "C" int qext_title_publisher(int i, char *o, unsigned c) { return titles::Publisher(i, o, c); }
 extern "C" int qext_title_ejected(int i) { return titles::Ejected(i); }
@@ -78,6 +80,7 @@ extern "C" int qext_setting_get(const char *key, int *out) { return settings::Ge
 extern "C" int qext_setting_set(const char *key, int value) { return settings::Set(key, value); }
 extern "C" int qext_setting_text(const char *key, char *out, unsigned cap) { return settings::Text(key, out, cap); }
 extern "C" int qext_setting_set_text(const char *key, const char *value) { return settings::SetText(key, value); }
+extern "C" int qext_calibrate(int op, int pad, int arg, int out[2]) { return calibration::Run(op, pad, arg, out); }
 extern "C" int qext_account_name(AccountUid u, char *o, unsigned c) { return sysinfo::AccountName(u, o, c); }
 
 extern "C" int qext_album_refresh(void) { return album::Refresh(); }

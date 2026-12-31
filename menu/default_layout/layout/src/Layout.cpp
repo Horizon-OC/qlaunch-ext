@@ -6,13 +6,20 @@
 #include "MenuHost.hpp"
 #include "S2Dialog.hpp"
 #include "S2Download.hpp"
+#include "S2Kit.hpp"
 #include "S2Options.hpp"
 #include "S2Rights.hpp"
 #include "S2Scene.hpp"
 #include "S2Settings.hpp"
 #include "S2Users.hpp"
+#include <switch.h>
 
 /* Module exports: the home screen, and the options of a title on top of it, and dialogs over both. */
+
+namespace {
+    /* The press that brought the cursor back does nothing else until it is let go of. */
+    unsigned long long s_swallowed = 0;
+}
 
 extern "C" {
 
@@ -52,11 +59,25 @@ extern "C" {
         S2Users::Draw(hostApi);
         S2Dialog::Draw(hostApi);
         S2Scene::DrawFade(hostApi);
+        S2Kit::FlushCues(hostApi);
     }
 
     QLAUNCH_HOOK void LayoutInput(const MenuHostApi *hostApi, unsigned long long buttonsDown,
                                   unsigned long long buttonsHeld, const LayoutTouch *touches, int touchCount)
     {
+        for (int i = 0; touches && i < touchCount; i++) {
+            S2Kit::Finger(touches[i]);
+        }
+        if (buttonsDown != 0 && S2Kit::CursorHidden()) {
+            S2Kit::ShowCursor();
+            /* A shortcut (B, X, Y, +) still acts; a move or A only shows where the cursor is. */
+            s_swallowed |= buttonsDown
+                           & (HidNpadButton_A | HidNpadButton_AnyUp | HidNpadButton_AnyDown | HidNpadButton_AnyLeft
+                              | HidNpadButton_AnyRight);
+        }
+        s_swallowed &= buttonsDown | buttonsHeld;
+        buttonsDown &= ~s_swallowed;
+        buttonsHeld &= ~s_swallowed;
         if (S2Scene::IsLeaving()) {
             S2Scene::StepLeave(hostApi);
         } else if (S2Options::IsActive()) {
@@ -77,6 +98,7 @@ extern "C" {
     QLAUNCH_HOOK void LayoutHome(const MenuHostApi *hostApi)
     {
         (void)hostApi;
+        S2Scene::PlayHome();
         S2Download::Drop();
         S2Rights::Drop();
         S2Scene::Drop();

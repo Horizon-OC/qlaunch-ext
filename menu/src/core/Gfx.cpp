@@ -68,6 +68,7 @@ namespace Gfx {
             float x, y, w, h, rTL, rTR, rBR, rBL, u0, v0, u1, v1, r, g, b, a;
             int slot;
             int layer;
+            float turn, px, py; /* degrees anticlockwise on screen, about (px, py) */
         };
         struct HQ {
             float x, y, w, h, rad, thick, rot;
@@ -822,6 +823,15 @@ namespace Gfx {
             n = TessRRectTex(s_batch.scratch, kGfxTempVertices, q->x, q->y, q->w, q->h,
                              q->rTL, q->rTR, q->rBR, q->rBL,
                              q->u0, q->v0, q->u1, q->v1, q->r, q->g, q->b, q->a);
+            if (q->turn != 0.0f) {
+                const float radians = q->turn * 3.14159265f / 180.0f, c = cosf(radians), sn = sinf(radians);
+                for (int k = 0; k < n; k++) {
+                    SDL_FPoint &at = s_batch.scratch[k].position;
+                    const float dx = at.x - q->px, dy = at.y - q->py;
+                    at.x = q->px + dx * c + dy * sn;
+                    at.y = q->py - dx * sn + dy * c;
+                }
+            }
             EmitRun(s_textureStore.handles[q->slot], s_batch.scratch, n);
         }
         FlushRun();
@@ -1282,8 +1292,19 @@ namespace Gfx {
         iconQuad->a = alpha;
         iconQuad->slot = textureSlot;
         iconQuad->layer = s_layerStack[s_layerDepth];
+        iconQuad->turn = 0.0f;
         s_queues.iconCount++;
         return quadId;
+    }
+
+    void TurnIcon(unsigned quad, float degrees, float pivotX, float pivotY)
+    {
+        if (quad < (unsigned)s_queues.iconCount) {
+            IQ *q = &s_queues.iconQueue[quad];
+            q->turn = degrees;
+            q->px = X(pivotX);
+            q->py = Y(pivotY);
+        }
     }
 
     void PushOverlayQuad(float x, float y, float w, float h,

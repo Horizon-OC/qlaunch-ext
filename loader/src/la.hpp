@@ -13,8 +13,12 @@ enum class HomeApplet : int {
     MiiEdit = 2,
     /* MyPage + n opens the profile page of the n-th user. */
     MyPage = 3,
+    /* After the eight profile pages. */
+    ButtonMapping = 11,
+    /* The controller applet's firmware update. */
+    ControllerUpdate = 12,
 };
-constexpr int kHomeAppletCount = 3 + 8;
+constexpr int kHomeAppletCount = 13;
 
 bool IsActive();
 Result Terminate();
@@ -25,6 +29,8 @@ Result Start(AppletId id, s32 version,
 
 Result OpenAlbum();
 Result OpenControllers();
+Result OpenButtonMapping();
+Result OpenControllerUpdate();
 Result OpenMiiEdit();
 Result OpenMyPage(int userIndex);
 Result OpenHomeApplet(HomeApplet which);

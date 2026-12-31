@@ -17,8 +17,6 @@ namespace S2Network {
 
     const char *Title();
     void Draw(const MenuHostApi *host, const S2Document::Ink &ink, float opacity, float dx);
-    /// @brief The popup of a network or a choice, over the whole screen.
-    void DrawOver(const S2Document::Ink &ink);
     void Input(const MenuHostApi *host, const S2Document::Pad &pad);
 
     /// @return False when the page is to be left.

@@ -5,6 +5,7 @@
 #include "S2Cursor.hpp"
 #include "S2Dialog.hpp"
 #include "S2Motion.hpp"
+#include "S2List.hpp"
 #include "MenuHost.hpp"
 #include "LayoutApi.hpp"
 #include <math.h>
@@ -46,11 +47,8 @@ namespace S2Bluetooth {
         int s_focus = 0;
         float s_scroll = 0.0f, s_dx = 0.0f, s_opacity = 1.0f;
         Motion s_motion = {};
-        bool s_touching = false, s_dragged = false;
-        int s_finger = 0;
-        float s_downY = 0.0f, s_downScroll = 0.0f;
-        float s_samples[kTouchSamples];
-        int s_sampleCount = 0;
+        S2List::Drag s_drag;   /* a finger on the list */
+        S2List::Glide s_glide; /* a held direction over it */
 
         /* ---- the lists ---- */
 
@@ -160,24 +158,9 @@ namespace S2Bluetooth {
         {
             const float at = s_motion.frame < s_motion.frames ? s_motion.to : s_scroll;
             const float to = s_focus <= 0 ? 0.0f : s_focus >= s_foundCount - 1 ? MaxScroll()
-                             : Within(Lock(at, (float)s_focus * kRow, kRow, ViewHeight(), s_style.scrollMargin));
+                             : S2List::Follow(at, (float)s_focus * kRow, kRow, ViewHeight(), MaxScroll(), &how == &kTouch);
             if (to != at) {
                 S2Motion::Start(s_motion, s_scroll, to, how.frames, how.ease);
-            }
-        }
-
-        void Spinner(const char *prefix, float cx, float cy, Rgb c)
-        {
-            const int half = s_turnFrames >= 2.0f ? (int)s_turnFrames / 2 : 1;
-            const int step = (int)(s_spin % (unsigned)(2 * half));
-            char name[20];
-            snprintf(name, sizeof(name), "%s_%02d", prefix, step % half);
-            const Sprite *sp = Find(name);
-            if (sp) {
-                const bool turned = step >= half; /* the ring is symmetric */
-                Blit(Round(cx / kPx) - sp->w / 2, Round(cy / kPx) - sp->h / 2, sp->w, sp->h,
-                     turned ? sp->x + sp->w : sp->x, turned ? sp->y + sp->h : sp->y,
-                     turned ? -sp->w : sp->w, turned ? -sp->h : sp->h, c, 1.0f);
             }
         }
 
@@ -302,7 +285,8 @@ namespace S2Bluetooth {
         s_scroll = 0.0f;
         s_motion = {};
         s_age = s_spin = 0;
-        s_touching = s_dragged = false;
+        s_drag.Reset();
+        s_glide.Stop();
         s_done = false;
         s_cursor.Reset();
         s_searching = false;
@@ -341,7 +325,7 @@ namespace S2Bluetooth {
             const float middle = s_area.y + s_area.h * 0.5f;
             Paragraph(kTextSize, s_searchText, Left(), middle - 120.0f, s_width, ink.text, true, true);
             if (s_searching) {
-                Spinner("load", 960.0f + dx, middle + 40.0f, ink.sub);
+                Spinner("load", 960.0f + dx, middle + 40.0f, s_spin, (int)s_turnFrames, ink.sub);
             }
             return;
         }
@@ -355,7 +339,7 @@ namespace S2Bluetooth {
                 }
                 const Box b = Snap(left, y, s_width, kRow);
                 if (pass) {
-                    s_cursor.Over(s_style, b, i, s_focus, ink.text, s_opacity, s_touching);
+                    s_cursor.Over(s_style, b, i, s_focus, s_opacity, s_drag.touching);
                     continue;
                 }
                 s_cursor.Base(s_style, b, i, s_focus, ink.focus, s_opacity);
@@ -365,54 +349,55 @@ namespace S2Bluetooth {
         }
         const float foot = Top() + (float)s_foundCount * kRow - s_scroll + kFooter * 0.5f;
         if (s_searching && foot < s_area.y + s_area.h) {
-            Spinner("loads", 960.0f + dx, foot, ink.sub);
+            Spinner("loads", 960.0f + dx, foot, s_spin, (int)s_turnFrames, ink.sub);
         }
     }
 
     void InputPair(const MenuHostApi *host, const S2Document::Pad &pad)
     {
         const unsigned long long moves = pad.moves;
-        const LayoutTouch *t = NULL;
-        for (int i = 0; pad.touches && i < pad.touchCount; i++) {
-            const LayoutTouch &touch = pad.touches[i];
-            if (touch.phase == kLayoutTouchDown && !s_touching) {
-                s_touching = true;
-                s_dragged = false;
-                s_finger = touch.fingerId;
-                s_downY = touch.y;
-                s_downScroll = s_scroll;
-                s_sampleCount = 0;
-                s_motion.frames = 0;
-                const int at = (int)floorf((touch.y - Top() + s_scroll) / kRow);
-                s_cursor.touched = touch.y >= Top() && touch.x >= Left() && touch.x < Left() + s_width && at < s_foundCount ? at : -1;
-                s_cursor.touchFrame = 0;
+        if (const LayoutTouch *down = s_drag.Begin(pad.touches, pad.touchCount, s_motion)) {
+            s_glide.Stop();
+            const int at = (int)floorf((down->y - Top() + s_scroll) / kRow);
+            s_cursor.touched = down->y >= Top() && down->x >= Left() && down->x < Left() + s_width && at < s_foundCount ? at : -1;
+            if (s_cursor.touched >= 0) {
+                Play(Cue().touch);
             }
-            if (s_touching && touch.fingerId == s_finger) {
-                t = &touch;
-            }
+            s_cursor.touchFrame = 0;
         }
-        if (s_touching) {
-            if (t && (s_dragged || fabsf(t->y - s_downY) > kDragStart)) {
-                s_scroll = Within(s_downScroll + s_downY - t->y);
-                s_dragged = true;
-                s_cursor.touched = -1;
+        const bool lifted = s_drag.Follow(pad.touches, pad.touchCount, s_scroll, s_motion, MaxScroll());
+        if (s_drag.dragged) {
+            if (s_cursor.touched >= 0) {
+                Play(Cue().untouch);
             }
-            if (t) {
-                s_samples[s_sampleCount++ % kTouchSamples] = t->y;
+            s_cursor.touched = -1;
+        }
+        if (lifted) {
+            s_cursor.touchFrame = 0;
+        }
+        if (!pad.tapped && !(pad.down & (HidNpadButton_A | HidNpadButton_X)) && s_foundCount) {
+            /* A held direction glides over the list; see S2List. */
+            int moved = -1, limit = 0;
+            const bool glides = s_glide.Run(
+                s_focus, pad.down, pad.held, pad.moves, s_scroll, s_motion, ViewHeight(), MaxScroll(),
+                [](int from, int by) { return from + by >= 0 && from + by < s_foundCount ? from + by : -1; },
+                [](int i) { return S2List::Span{ (float)i * kRow, kRow }; }, moved, limit);
+            if (moved >= 0) {
+                s_cursor.Left(s_focus);
+                s_focus = moved;
+                Play(s_style.repeatClip);
+            } else if (limit != 0) {
+                s_cursor.Limit(0, limit);
+                Play("Cmn_Btn_Cursor_Limit");
             }
-            if (!t || t->phase == kLayoutTouchUp) {
-                if (s_dragged && s_sampleCount >= 2 && s_scroll > 0.0f && s_scroll < MaxScroll()) {
-                    int frames = 0;
-                    const float v = Fling(s_samples, s_sampleCount, frames);
-                    S2Motion::Start(s_motion, s_scroll, Within(s_scroll - v), frames, EaseOut);
-                }
-                s_touching = false;
-                s_cursor.touchFrame = 0;
+            if (glides) {
+                return;
             }
+
         }
         if (pad.tapped) {
             const int at = (int)floorf((pad.y - Top() + s_scroll) / kRow);
-            if (!s_dragged && pad.y >= Top() && pad.x >= Left() && pad.x < Left() + s_width && at >= 0 && at < s_foundCount) {
+            if (!s_drag.dragged && pad.y >= Top() && pad.x >= Left() && pad.x < Left() + s_width && at >= 0 && at < s_foundCount) {
                 if (at != s_focus) {
                     s_cursor.Left(s_focus);
                     s_focus = at;

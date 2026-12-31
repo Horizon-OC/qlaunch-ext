@@ -23,6 +23,8 @@ int Publisher(int index, char *out, unsigned out_cap);
 int IconSize(int index);
 /* Copies JPEG icon bytes. Returns bytes written (<0 on error). */
 int Icon(int index, void *out, unsigned cap);
+/* The same by title ID, for titles that are not in the list (kept save data of deleted software). */
+int IconById(u64 tid, void *out, unsigned cap);
 
 /* Is the gamecard present */
 int Ejected(int index);

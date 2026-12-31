@@ -210,6 +210,10 @@ namespace Gfx {
                       float red, float green, float blue, float border, int textureSlot,
                       float u0 = 0.0f, float v0 = 0.0f, float u1 = 1.0f, float v1 = 1.0f, float edgeBlend = 1.0f, float alpha = 1.0f);
 
+    /// @brief Turn a quad PushIcon queued this frame.
+    /// @param degrees Anticlockwise as seen on screen.
+    void TurnIcon(unsigned quad, float degrees, float pivotX, float pivotY);
+
     /// @brief Queue a solid-color quad in the overlay layer (modal dim).
     /// @param positionX X position.
     /// @param positionY Y position.

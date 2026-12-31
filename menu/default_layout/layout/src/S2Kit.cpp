@@ -3,6 +3,7 @@
 
 #include "S2Kit.hpp"
 #include "MenuHost.hpp"
+#include "S2Motion.hpp"
 #include "../../../src/third_party/stb_image.h"
 #include <math.h>
 #include <stdio.h>
@@ -19,6 +20,7 @@ namespace S2Kit {
         Sheet *s_sheet = NULL; /* the current one */
         const MenuHostApi *s_host = NULL;
         bool s_dark = false;
+        bool s_black = false; /* Basic Black: dark, with its own colours where a palette has them */
         float s_opacity = 1.0f;
         float s_veil = 0.0f;
         struct { float scale, x, y; } s_zoom = { 1.0f, 0.0f, 0.0f };
@@ -124,7 +126,7 @@ namespace S2Kit {
             Sheet &s = *s_sheet;
             s.coverage = file ? stbi_load_from_memory((const stbi_uc *)file, (int)len, &s.imageW, &s.imageH, &channels, 1) : NULL;
             free(file);
-            return s.coverage && s.imageW <= 1024 && s.imageH <= 1024;
+            return s.coverage && s.imageW <= 1536 && s.imageH <= 1536;
         }
 
         /// @brief Whole numbers of an array, and its last value as it is.
@@ -221,6 +223,8 @@ namespace S2Kit {
                     snprintf(c.name, sizeof(c.name), "%s", name);
                     c.light = HexAt(d, Jx::ObjGet(d, value, "light"));
                     c.dark = HexAt(d, Jx::ObjGet(d, value, "dark"));
+                    const int black = Jx::ObjGet(d, value, "black");
+                    c.black = black >= 0 ? HexAt(d, black) : c.dark;
                 }
             });
             EachMember(d, Jx::ObjGet(d, 0, "alphas"), [&](const char *name, int value) {
@@ -327,6 +331,21 @@ namespace S2Kit {
         return sheet.ready;
     }
 
+    bool ReadLayout(const char *packDir, const char *name, bool (*read)(const JxDoc &d))
+    {
+        char path[320];
+        snprintf(path, sizeof(path), "%s/assets/layouts/%s.json", packDir, name);
+        unsigned len = 0;
+        char *text = ReadFile(path, 256u * 1024u, len);
+        if (!text) {
+            return false;
+        }
+        JxDoc d;
+        const bool ok = Jx::Parse(d, text, len) && Jx::TokType(d, 0) == 1 && read(d);
+        free(text);
+        return ok;
+    }
+
     void Unload(Sheet &sheet, const MenuHostApi *host)
     {
         if (host && sheet.slot >= 0) {
@@ -382,6 +401,7 @@ namespace S2Kit {
             return false;
         }
         s_dark = host->themeIsDark() != 0;
+        s_black = host->themeIsDark() == 2;
         return true;
     }
 
@@ -413,7 +433,7 @@ namespace S2Kit {
     Rgb Col(int index)
     {
         const Color &c = s_sheet->colors[index];
-        return s_dark ? c.dark : c.light;
+        return s_black ? c.black : s_dark ? c.dark : c.light;
     }
 
     Rgb Col(const char *name)
@@ -469,6 +489,21 @@ namespace S2Kit {
                             0.0f, 0.0f, 1.0f, 1.0f, 0.0f, s_opacity);
     }
 
+    void PictureTurned(int slot, int x, int y, int w, int h, Rgb tint, float degrees, float pivotX, float pivotY)
+    {
+        Zoom(x, y, w, h);
+        int px = Round(pivotX), py = Round(pivotY), none = 0, also = 0;
+        Zoom(px, py, none, also);
+        const unsigned quad = s_host->gfxPushIcon((float)x * kPx, (float)y * kPx, (float)w * kPx, (float)h * kPx,
+                                                  0.0f, 0.0f, 0.0f, 0.0f, tint.r, tint.g, tint.b, 0.0f, slot,
+                                                  0.0f, 0.0f, 1.0f, 1.0f, 0.0f, s_opacity);
+        if (degrees != 0.0f && quad != 0xFFFFFFFFu) {
+            s_host->gfxTurnIcon(quad, degrees, (float)px * kPx, (float)py * kPx);
+        }
+    }
+
+    float Opacity() { return s_opacity; }
+
     void Put(const char *name, Rgb c, int dx, int dy, float a)
     {
         const Sprite *sp = Find(name);
@@ -496,6 +531,24 @@ namespace S2Kit {
         }
     }
 
+    void NineSpan(const char *name, int x, int y, int w, int h, int from, int to, Rgb c)
+    {
+        const Sprite *sp = Find(name);
+        if (!sp) {
+            return;
+        }
+        const int k = sp->w / 2;
+        const int cols[4] = { 0, k, w - k, w }, rows[4] = { 0, k, h - k, h };
+        for (int j = 0; j < 3; j++) {
+            for (int i = 0; i < 3; i++) {
+                const int left = from > cols[i] ? from : cols[i], right = to < cols[i + 1] ? to : cols[i + 1];
+                if (right > left && rows[j + 1] > rows[j]) {
+                    NinePart(sp, x, y, w, h, left, rows[j], right - left, rows[j + 1] - rows[j], c);
+                }
+            }
+        }
+    }
+
     void Shadow(const char *name, int radius, int x, int y, int w, int h)
     {
         const Sprite *sp = Find(name);
@@ -507,7 +560,7 @@ namespace S2Kit {
     }
 
 
-    void CursorLine(const char *name, int x, int y, int w, int h, int depth)
+    void CursorLine(const char *name, int x, int y, int w, int h, int depth, bool round)
     {
         const Sprite *sp = Find(name);
         if (!sp || s_sheet->stopCount <= 0) {
@@ -540,6 +593,22 @@ namespace S2Kit {
             }
             return to < limit ? to : limit;
         };
+        if (round) {
+            /* A circle has no straight sides for the strips below to follow: its colour would jump at
+             * 3 and 9 o'clock. Paint it in small cells instead, each by its own angle, skipping those
+             * the line does not cross. */
+            for (int cy = 0, down; cy < h; cy = down) {
+                down = next(cy, h, h);
+                for (int cx = 0, right; cx < w; cx = right) {
+                    right = next(cx, w, w);
+                    const float off = hypotf((float)(cx + right) * 0.5f - halfW, (float)(cy + down) * 0.5f - halfH);
+                    if (off > halfW - 8.0f && off < halfW + 3.0f) {
+                        segment(cx, cy, right - cx, down - cy);
+                    }
+                }
+            }
+            return;
+        }
         for (int k = 0, to; k < w; k = to) {
             to = next(k, w, w);
             segment(k, 0, to - k, depth);
@@ -748,15 +817,9 @@ namespace S2Kit {
 
     void HLine(float x, float y, float w, Rgb c)
     {
+        /* One design unit, kept to the one row its middle falls in so the rule stays crisp. */
         const Box b = Snap(x, 0.0f, w, 0.0f);
-        const float top = y / kPx, bottom = (y + 1.0f) / kPx;
-        for (int row = (int)floorf(top); (float)row < bottom - 0.01f; row++) {
-            const float from = top > (float)row ? top : (float)row;
-            const float to = bottom < (float)row + 1.0f ? bottom : (float)row + 1.0f;
-            if (to - from > 0.01f) {
-                Fill(b.x, row, b.w, 1, c, to - from);
-            }
-        }
+        Fill(b.x, (int)floorf((y + 0.5f) / kPx), b.w, 1, c, 1.0f / kPx);
     }
 
     void VLine(float x, float y, float h, Rgb c)
@@ -777,6 +840,40 @@ namespace S2Kit {
         UiText(size, text, x, centerY + TextDrop(size), c);
     }
 
+    void CentredLines(int size, const char *text, float x, float y, Rgb c)
+    {
+        char line[200];
+        int count = 1;
+        for (const char *p = text; *p; p++) {
+            count += *p == '\n';
+        }
+        const float step = (float)size * kLineHeight;
+        float at = y - step * (float)(count - 1) * 0.5f;
+        for (const char *p = text; *p; at += step) {
+            const char *end = strchr(p, '\n');
+            const size_t n = end ? (size_t)(end - p) : strlen(p);
+            snprintf(line, sizeof(line), "%.*s", (int)n, p);
+            p += n + (end ? 1 : 0);
+            const float w = TextWidth(size, line);
+            UiLine(size, line, x - (w > 0.0f ? w : 0.0f) * 0.5f, at, c);
+        }
+    }
+
+    void Spinner(const char *prefix, float x, float y, unsigned frame, int turnFrames, Rgb c)
+    {
+        const int half = turnFrames >= 2 ? turnFrames / 2 : 1;
+        const int step = (int)(frame % (unsigned)(2 * half));
+        char name[20];
+        snprintf(name, sizeof(name), "%s_%02d", prefix, step % half);
+        const Sprite *sp = Find(name);
+        if (sp) {
+            const bool turned = step >= half; /* the ring is symmetric */
+            Blit(Round(x / kPx) - sp->w / 2, Round(y / kPx) - sp->h / 2, sp->w, sp->h,
+                 turned ? sp->x + sp->w : sp->x, turned ? sp->y + sp->h : sp->y,
+                 turned ? -sp->w : sp->w, turned ? -sp->h : sp->h, c, 1.0f);
+        }
+    }
+
     void UiFit(int size, int narrow, const char *text, float x, float centerY, float width, Rgb c)
     {
         const char *first = text;
@@ -788,17 +885,23 @@ namespace S2Kit {
     {
         const float step = (float)size * kLineHeight;
         char line[320];
-        float height = 0.0f;
+        float height = 0.0f, indent = 0.0f;
+        bool starts = true; /* at the first line of a paragraph */
         while (*text) {
+            /* A paragraph opening with stock's diamond hangs its further lines past it. */
+            if (starts) {
+                indent = strncmp(text, "\xE2\x97\x86", 3) == 0 ? UiWidth(size, "\xE2\x97\x86") : 0.0f;
+            }
+            const float room = width - (starts ? 0.0f : indent);
             size_t fit = 0;
             for (size_t n = 0; n < sizeof(line); n++) {
                 const char end = text[n];
-                if (end != ' ' && end != '\n' && end != 0) {
+                if (end != ' ' && end != '\n' && end != '\v' && end != 0) {
                     continue;
                 }
                 memcpy(line, text, n);
                 line[n] = 0;
-                if (fit > 0 && UiWidth(size, line) > width) {
+                if (fit > 0 && UiWidth(size, line) > room) {
                     break;
                 }
                 fit = n;
@@ -809,7 +912,7 @@ namespace S2Kit {
             memcpy(line, text, fit);
             line[fit] = 0;
             if (draw) {
-                const float left = centred ? floorf((width - UiWidth(size, line)) * 0.5f) : 0.0f;
+                const float left = centred ? floorf((width - UiWidth(size, line)) * 0.5f) : starts ? 0.0f : indent;
                 UiLine(size, line, x + left, y + height + step * 0.5f, c);
             }
             height += step;
@@ -817,7 +920,10 @@ namespace S2Kit {
             while (*text == ' ') {
                 text++;
             }
-            text += *text == '\n' ? 1 : 0;
+            /* '\v' ends a paragraph as stock's gap tag does: a new line, and 0.6 of one more. */
+            starts = *text == '\n' || *text == '\v';
+            height += *text == '\v' ? step * 0.6f : 0.0f;
+            text += starts ? 1 : 0;
         }
         return height;
     }
@@ -854,18 +960,185 @@ namespace S2Kit {
         }
     }
 
-    void Hint(float &right, float y, const char *glyph, const char *text, Rgb ink)
+    void Hint(float &right, float y, const char *glyph, const char *text, Rgb ink, bool live)
     {
         /* 36 px glyph, 16 gap, text, 43 between hints. */
         const float x = right - UiWidth(FontUi, text);
         UiText(FontUi, text, x, y + TextDrop(FontUi), ink);
         Text(FontBtn, glyph, x - 51.0f, Round(y / kPx) + 9, ink);
+        if (live) {
+            unsigned button = kLitHint;
+            for (const char *c = glyph; *c; c++) {
+                button = button * 31u + (unsigned char)*c;
+            }
+            /* LCmnBtnFooter's L_Overlay: over the contents, margin 20, 86 high, radius 10. */
+            const Box over = Snap(x - 71.0f, y - 43.0f, right - x + 91.0f, 86.0f);
+            const float lit = Lit(button, over);
+            if (lit > 0.0f) {
+                Nine("btn_base", over.x, over.y, over.w, over.h, Highlight(), lit);
+            }
+        }
         right = x - 52.0f - 43.0f;
     }
 
+    namespace {
+        Cues s_cues;
+        Rgb s_highlight[2]; /* light, dark */
+
+        constexpr int kQueued = 8, kPanPoints = 8, kCentred = 24;
+        char s_queue[kQueued][kClipName];
+        int s_queued = 0;
+        float s_aim = 0.0f, s_touchX = 0.0f; /* -1 to 1 across the screen */
+        bool s_hasTouch = false;
+
+        /* The finger that may hold a button: where it landed and what was under it then. */
+        constexpr int kLitMost = 4;
+        InOut s_light;
+        bool s_cursorHidden = false;
+        constexpr float kFooterTop = 972.0f; /* design units: the footer's buttons are below */
+        bool s_holding = false;
+        int s_holder = -1;
+        float s_downX = 0.0f, s_downY = 0.0f;
+        unsigned s_since = 1000; /* frames since it landed or, once let go, since it left */
+        unsigned s_lit[kLitMost] = {};
+        int s_litCount = 0;
+        float s_pan[kPanPoints][2];
+        int s_panPoints = 0;
+        char s_centred[kCentred][kClipName];
+        int s_centredCount = 0;
+
+        /// @brief Stock's curve of a button's place (PosX) to its pan.
+        float PanOf(float at)
+        {
+            for (int i = 1; i < s_panPoints; i++) {
+                if (at <= s_pan[i][0] || i == s_panPoints - 1) {
+                    const float span = s_pan[i][0] - s_pan[i - 1][0];
+                    const float t = span > 0.0f ? Clamp01((at - s_pan[i - 1][0]) / span) : 0.0f;
+                    return s_pan[i - 1][1] + (s_pan[i][1] - s_pan[i - 1][1]) * t;
+                }
+            }
+            return 0.0f;
+        }
+    }
+
+    Rgb Highlight() { return s_highlight[s_dark ? 1 : 0]; }
+
+    void Aim(float x) { s_aim = x / 640.0f - 1.0f; }
+
+    void Finger(const LayoutTouch &t)
+    {
+        s_touchX = t.x / 960.0f - 1.0f;
+        s_hasTouch = true;
+        if (t.phase == kLayoutTouchDown && !s_holding) {
+            s_holding = true;
+            s_holder = t.fingerId;
+            s_downX = t.x;
+            s_downY = t.y;
+            s_since = 0;
+            s_litCount = 0;
+            s_cursorHidden = s_cursorHidden || t.y < kFooterTop;
+        } else if (s_holding && t.fingerId == s_holder
+                   && (t.phase == kLayoutTouchUp || fabsf(t.x - s_downX) >= S2Motion::kDragStart
+                       || fabsf(t.y - s_downY) >= S2Motion::kDragStart)) {
+            s_holding = false;
+            s_since = 0;
+        }
+    }
+
+    bool CursorHidden() { return s_cursorHidden; }
+    void ShowCursor() { s_cursorHidden = false; }
+
+    float Lit(unsigned button, const Box &hit)
+    {
+        bool held = false;
+        for (int i = 0; i < s_litCount && !held; i++) {
+            held = s_lit[i] == button;
+        }
+        /* Only as the finger lands: a screen that opens under a resting finger does not light. */
+        if (!held && s_holding && s_since <= 1 && s_litCount < kLitMost) {
+            const float x = s_downX / 1.5f, y = s_downY / 1.5f;
+            if (x >= (float)hit.x && x < (float)(hit.x + hit.w) && y >= (float)hit.y && y < (float)(hit.y + hit.h)) {
+                s_lit[s_litCount++] = button;
+                held = true;
+            }
+        }
+        if (!held) {
+            return 0.0f;
+        }
+        return Clamp01(Eval(s_holding ? s_light.in : s_light.out, (float)(s_holding ? s_since + 1 : s_since), 0.0f));
+    }
+
+    void FlushCues(const MenuHostApi *host)
+    {
+        const float pan = PanOf(s_hasTouch ? s_touchX : s_aim);
+        for (int i = 0; i < s_queued; i++) {
+            bool centred = false;
+            for (int k = 0; k < s_centredCount && !centred; k++) {
+                centred = strcmp(s_queue[i], s_centred[k]) == 0;
+            }
+            host->sfxPlayAt(s_queue[i], centred ? 0.0f : pan);
+        }
+        s_queued = 0;
+        s_hasTouch = false;
+        s_since += s_since < 1000 ? 1 : 0;
+    }
+
+    void ReadCues(const JxDoc &d)
+    {
+        const int obj = Jx::ObjGet(d, 0, "sounds");
+        const auto one = [&](const char *key, char *out) { StrOf(d, obj, key, out, kClipName); };
+        const auto two = [&](const char *key, char (&out)[2][kClipName]) {
+            const int list = Jx::ObjGet(d, obj, key);
+            for (int i = 0; list >= 0 && i < 2 && i < Jx::ArrSize(d, list); i++) {
+                StrAt(d, Jx::ArrAt(d, list, i), out[i], kClipName);
+            }
+        };
+        one("touch", s_cues.touch);
+        one("untouch", s_cues.untouch);
+        const int highlight = Jx::ObjGet(d, 0, "highlight");
+        s_highlight[0] = HexAt(d, Jx::ObjGet(d, highlight, "light"));
+        s_highlight[1] = HexAt(d, Jx::ObjGet(d, highlight, "dark"));
+        ReadInOut(d, Jx::ObjGet(d, 0, "animations"), "touch", s_light);
+        one("scrollLimit", s_cues.scrollLimit);
+        two("select", s_cues.select);
+        two("toggle", s_cues.toggle);
+        two("radio", s_cues.radio);
+        two("accent", s_cues.accent);
+        two("slider", s_cues.slider);
+        two("user", s_cues.user);
+        two("slot", s_cues.slot);
+
+        const int pan = Jx::ObjGet(d, 0, "pan");
+        const int curve = Jx::ObjGet(d, pan, "curve");
+        s_panPoints = 0;
+        for (int i = 0; curve >= 0 && i < Jx::ArrSize(d, curve) && i < kPanPoints; i++, s_panPoints++) {
+            const int point = Jx::ArrAt(d, curve, i);
+            s_pan[i][0] = NumAt(d, Jx::ArrAt(d, point, 0), 0.0f);
+            s_pan[i][1] = NumAt(d, Jx::ArrAt(d, point, 1), 0.0f);
+        }
+        const int centred = Jx::ObjGet(d, pan, "centred");
+        s_centredCount = 0;
+        for (int i = 0; centred >= 0 && i < Jx::ArrSize(d, centred) && i < kCentred; i++) {
+            StrAt(d, Jx::ArrAt(d, centred, i), s_centred[s_centredCount++], kClipName);
+        }
+        one("toggleDecide", s_cues.toggleDecide);
+        one("toggleOn", s_cues.toggleOn);
+        one("toggleOff", s_cues.toggleOff);
+        one("radioCheck", s_cues.radioCheck);
+        one("radioUnchanged", s_cues.radioUnchanged);
+        one("popupClose", s_cues.popupClose);
+        one("popupCloseTouch", s_cues.popupCloseTouch);
+        one("sliderStart", s_cues.sliderStart);
+        one("sliderFinish", s_cues.sliderFinish);
+    }
+
+    const Cues &Cue() { return s_cues; }
+
     void Play(const char *clip)
     {
-        s_host->sfxPlayByName(clip);
+        if (clip && clip[0] && s_queued < kQueued) {
+            snprintf(s_queue[s_queued++], kClipName, "%s", clip);
+        }
     }
 
 } /* namespace S2Kit */

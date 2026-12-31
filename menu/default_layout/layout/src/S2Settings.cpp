@@ -6,8 +6,13 @@
 #include "S2Dialog.hpp"
 #include "S2Bluetooth.hpp"
 #include "S2Network.hpp"
+#include "S2DataMng.hpp"
 #include "S2Document.hpp"
+#include "S2KeyMeter.hpp"
+#include "S2Calibrate.hpp"
 #include "S2Motion.hpp"
+#include "S2List.hpp"
+#include "S2Popup.hpp"
 #include "S2DateTime.hpp"
 #include "MenuHost.hpp"
 #include "LayoutApi.hpp"
@@ -27,11 +32,12 @@ namespace S2Settings {
         constexpr int kMaxElements = 20;
         constexpr int kMaxPages = 24;
         constexpr int kMaxRows = 28;
-        constexpr int kMaxOptions = 8;
+        constexpr int kMaxOptions = 16;
         constexpr int kMaxFades = 8;
         constexpr int kMaxLeaving = 4;
         constexpr int kAppletPrefix = 7;       /* "applet:" */
         constexpr int kDocPrefix = 4;          /* "doc:" */
+        constexpr int kPagePrefix = 5;         /* "page:" */
         constexpr int kNotices = -2;           /* s_applet: the web applet with the notices */
         constexpr int kControllers = 1;        /* s_applet: Change Grip/Order */
         constexpr unsigned kRefresh = 60;      /* frames between reads of the values on screen */
@@ -39,9 +45,9 @@ namespace S2Settings {
 
         enum Kind {
             KindUnknown, KindPlate, KindTitle, KindLine, KindDelimiter, KindNav, KindContent,
-            KindLights, KindController, KindHints, KindPopup, KindFader
+            KindLights, KindController, KindHints, KindFader
         };
-        struct KindInfo { const char *type; Kind kind; const char *colors[6]; };
+        struct KindInfo { const char *type; Kind kind; const char *colors[7]; };
         constexpr KindInfo kKinds[] = {
             { "plate", KindPlate, { "color" } },
             { "fader", KindFader, { "color" } },
@@ -50,7 +56,6 @@ namespace S2Settings {
             { "navDelimiter", KindDelimiter, { "color" } },
             { "nav", KindNav, { "color", "currentColor", "focusColor", "lineColor" } },
             { "content", KindContent, { "color", "subColor", "lineColor", "focusColor", "accentColor", "plateColor" } },
-            { "popup", KindPopup, { "color", "plateColor", "focusColor", "lineColor", "accentColor", "maskColor" } },
             { "playerLights", KindLights, { "onColor", "glowColor", "offColor" } },
             { "controller", KindController, { "color" } },
             { "hints", KindHints, { "color" } },
@@ -58,14 +63,14 @@ namespace S2Settings {
         struct Element {
             Kind kind;
             float x, y, w, h;
-            int colors[6]; /* in the order of kKinds */
+            int colors[7]; /* in the order of kKinds */
             unsigned fades;
         };
 
         /* The ones up to RowButton take the cursor. */
-        enum RowType { RowToggle, RowSelect, RowSlider, RowRadio, RowButton, RowInfo, RowHeader, RowAside, RowText, RowLine, RowHelp, RowLogo, RowNotice, RowCount };
+        enum RowType { RowToggle, RowSelect, RowSlider, RowRadio, RowUser, RowButton, RowInfo, RowHeader, RowAside, RowText, RowLine, RowHelp, RowLogo, RowNotice, RowMeter, RowInfoHead, RowCount };
         constexpr const char *kRowTypes[RowCount] = {
-            "toggle", "select", "slider", "radio", "button", "info", "header", "aside", "text", "line", "help", "logo", "notice"
+            "toggle", "select", "slider", "radio", "user", "button", "info", "header", "aside", "text", "line", "help", "logo", "notice", "meter", "infoHead"
         };
         struct Option { char text[48]; int value; };
         struct Row {
@@ -84,13 +89,22 @@ namespace S2Settings {
             char disableIf[16]; /* a setting that greys the row out when it holds disableWhen */
             int disableWhen;
             int line;         /* stock's Line on the button: 1 both edges, 2 bottom, 3 top */
+            bool center;      /* button: its text in the middle, as LCmnBtnFullScText */
+            char swatch[8];   /* radio: the colour of a theme's picture, or none */
             char noticeKey[20]; /* 0: act; 1: show the first dialog, then act; 2: show the second instead */
             char notice[2][48];
             char altText[48], altIf[16]; /* the text where the setting altIf is on */
         };
+        /* SetCntUser's LCmnBtnCard: the users, four to a line. A "user" row's value is the user's place. */
+        constexpr int kUsersMax = 8, kUsersPerLine = 4;
+        constexpr float kCardW = 240.0f, kCardH = 316.0f, kCardInset = 12.0f, kCardPitch = 252.0f;
+        constexpr float kCardLineGap = 20.0f, kCardsTop = 26.0f; /* the top: over what every page has */
+        constexpr float kCardPicture = 178.0f, kCardPictureY = 120.0f, kCardNameY = 261.0f, kCardNameInset = 12.0f;
+
         const int kNarrowFont = 200; /* + the category: build_scene.py FONT_NARROW */
 
-        struct Page { char text[48]; Row *rows; int rowCount; bool line; /* under its category */ };
+        /* A category, or a page a button opens over them: it has a name and a width instead of a place. */
+        struct Page { char text[48]; Row *rows; int rowCount; bool line; /* under its category */ char name[24]; float width; };
 
         struct Sounds { char cursor[2][kClipName]; char decide[kClipName]; };
         struct Fade { char name[20]; InOut curves; };
@@ -98,22 +112,24 @@ namespace S2Settings {
         struct Screen {
             Element elements[kMaxElements];
             int elementCount;
-            const Element *nav, *content, *popup; /* required */
+            const Element *nav, *content; /* required */
             const Element *hints;
-            char cancelClip[kClipName], toggleClip[kClipName], radioClip[kClipName], sliderClip[kClipName];
+            char cancelClip[kClipName];
             char okText[32], backText[32], searchText[32], viewText[32];
             char title[48];
             int titleSize;
 
             Fade fades[kMaxFades];
             int fadeCount;
-            InOut page, fader, cursor, base, accent, toggle, popupFade;
+            InOut page, fader, cursor, base, accent, toggle;
             Curve decide;
             InOut touch;
-            Curve limitX, limitY;
+            Curve limitX, limitY, meterWait, listIn, contentIn;
 
             Page pages[kMaxPages];
             int pageCount;
+            int navCount; /* the categories come first */
+            int subList;  /* the content's "pages", read after them */
 
             float navPitch, navHeight, navTextX, accentX, accentW, accentH;
             float navTop, navBottom, lineInset, navTextW;
@@ -121,7 +137,10 @@ namespace S2Settings {
             unsigned repeatDelay, repeatPeriod;
             Sounds navSounds, contentSounds;
 
-            float rowHeight, textX, scrollMargin, asideInset, headerHeight, infoHeight, afterHeader;
+            float rowHeight, textX, asideInset, headerHeight, infoHeight, afterHeader;
+
+            float infoInset, infoTextX; /* LSetTextInfoNet: its plate and its label, from the content's edge */
+            int infoSize;
             float barX, barW, barH;
             float toggleInset;
             int rowSize, textSize, asideSize, headerSize;
@@ -135,9 +154,8 @@ namespace S2Settings {
             int art[14]; /* support illustration (5), Mii logo (2), amiibo logo (7) */
             int qrColor;
             float helpHeight, helpGap, logoW, logoH, logoGap, amiiboW, amiiboH;
-            float popupRow, popupMax, popupTop, popupBottom, popupOutset, popupGap, popupMiddle, popupPad;
-            int popupTextSize;
-            char popupAlpha[24];
+
+
         };
 
         Screen s;
@@ -149,7 +167,12 @@ namespace S2Settings {
         unsigned s_frame = 0;
         bool s_prepared = false;
         int s_page = 0;
+        /* The category, row and scroll a sub-page was opened from; s_parent is -1 on a category. */
+        int s_parent = -1, s_parentFocus = -1;
+        float s_parentScroll = 0.0f, s_contentX = 0.0f, s_contentW = 0.0f;
+        unsigned s_subFrame = 0;
         int s_focus = -1; /* row with the cursor, or -1 while it is in the categories */
+        bool s_sliding = false;
         InputRepeat s_repeat = {};
 
         /// What the current page shows.
@@ -177,25 +200,17 @@ namespace S2Settings {
         Button s_touched = kNoButton;
         unsigned s_touchFrame = 0;
         bool s_touching = false;
-        int s_finger = 0;
-        float s_downX = 0.0f, s_downY = 0.0f, s_downScroll = 0.0f;
-        bool s_dragging = false;
+        S2List::Drag s_drag; /* a finger on the nav column or the content */
         bool s_dragNav = false;
         int s_limitX = 0, s_limitY = 0;
         unsigned s_limitFrame = 0;
 
         float s_scroll = 0.0f, s_navScroll = 0.0f;
+        S2List::Glide s_glide; /* a held direction over the page */
 
         Motion s_motion = {}, s_navMotion = {};
-        float s_samples[kTouchSamples] = {};
-        int s_sampleCount = 0;
 
-        enum PopupPhase { PopupClosed, PopupOpen, PopupClosing };
-        PopupPhase s_popup = PopupClosed;
-        unsigned s_popupFrame = 0;
         int s_popupRow = 0;   /* row of the page it is for */
-        int s_choice = 0;
-        float s_popupX = 0.0f, s_popupY = 0.0f, s_popupScroll = 0.0f;
 
         enum FaderStep { FaderIdle, FaderIn, FaderOut };
         FaderStep s_fader = FaderIdle;
@@ -210,6 +225,7 @@ namespace S2Settings {
         /// A toggle that waits for its dialog.
         int s_pending = -1;
 
+        bool s_storageRead = false;
         float s_okLeft = 0.0f, s_backLeft = 0.0f, s_searchLeft = 0.0f;
         float s_searchRight = 0.0f;
         float s_group = 1.0f;
@@ -230,6 +246,23 @@ namespace S2Settings {
             StrOf(d, o, "decide", out.decide, kClipName);
         }
 
+        /// @brief common.json: what every screen of the settings shares.
+        bool ReadShared(const JxDoc &d)
+        {
+            const int obj = Jx::ObjGet(d, 0, "animations");
+            ReadInOut(d, obj, "cursor", s.cursor);
+            ReadInOut(d, obj, "base", s.base);
+            ReadInOut(d, obj, "toggle", s.toggle);
+            ReadInOut(d, obj, "touch", s.touch);
+            ReadCurve(d, obj, "decide", s.decide);
+            ReadCurve(d, obj, "limitX", s.limitX);
+            ReadCurve(d, obj, "limitY", s.limitY);
+            S2List::Read(d);
+            S2Popup::Read(d);
+            ReadCues(d);
+            return true;
+        }
+
         void ReadAnimations(const JxDoc &d)
         {
             const int obj = Jx::ObjGet(d, 0, "animations");
@@ -243,15 +276,10 @@ namespace S2Settings {
             }
             ReadInOut(d, obj, "page", s.page);
             ReadInOut(d, obj, "fader", s.fader);
-            ReadInOut(d, obj, "cursor", s.cursor);
-            ReadInOut(d, obj, "base", s.base);
             ReadInOut(d, obj, "accent", s.accent);
-            ReadInOut(d, obj, "toggle", s.toggle);
-            ReadInOut(d, obj, "popup", s.popupFade);
-            ReadInOut(d, obj, "touch", s.touch);
-            ReadCurve(d, obj, "decide", s.decide);
-            ReadCurve(d, obj, "limitX", s.limitX);
-            ReadCurve(d, obj, "limitY", s.limitY);
+            ReadCurve(d, obj, "meterWait", s.meterWait);
+            ReadCurve(d, obj, "dataList", s.listIn);
+            ReadCurve(d, obj, "dataContent", s.contentIn);
         }
 
         unsigned ReadFades(const JxDoc &d, int obj)
@@ -267,6 +295,9 @@ namespace S2Settings {
             }
             return out;
         }
+
+        /* LSetBtnNavLCntTheme: P_Picture's box and its square-cornered outline (P_ThumbOutline). */
+        constexpr float kSwatchW = 96.0f, kSwatchH = 64.0f, kSwatchInset = 32.0f, kSwatchGap = 32.0f, kSwatchLine = 2.0f;
 
         bool ReadRow(const JxDoc &d, int obj, Row &out)
         {
@@ -294,6 +325,8 @@ namespace S2Settings {
             out.showWhen = (int)NumOr(d, show, "value", 1.0f);
             out.above = NumOr(d, obj, "above", -1.0f);
             out.line = (int)NumOr(d, obj, "line", 0.0f);
+            out.center = NumOr(d, obj, "center", 0.0f) != 0.0f;
+            StrOf(d, obj, "swatch", out.swatch, sizeof(out.swatch));
             out.height = NumOr(d, obj, "height", 0.0f);
             StrOf(d, obj, "altText", out.altText, sizeof(out.altText));
             StrOf(d, obj, "altIf", out.altIf, sizeof(out.altIf));
@@ -318,6 +351,31 @@ namespace S2Settings {
             return true;
         }
 
+        /// @brief Add the pages of a list: the categories, or those a button opens.
+        void ReadPages(const JxDoc &d, int list)
+        {
+            for (int i = 0, n = Jx::ArrSize(d, list); i < n && s.pageCount < kMaxPages; i++) {
+                const int entry = Jx::ArrAt(d, list, i);
+                const int rows = Jx::ObjGet(d, entry, "page");
+                const int m = Jx::ArrSize(d, rows);
+                Page &page = s.pages[s.pageCount];
+                page.rows = m > 0 ? (Row *)calloc((size_t)(m < kMaxRows ? m : kMaxRows), sizeof(Row)) : NULL;
+                if (!page.rows) {
+                    continue;
+                }
+                s.pageCount++;
+                StrOf(d, entry, "text", page.text, sizeof(page.text));
+                StrOf(d, entry, "name", page.name, sizeof(page.name));
+                page.width = NumOr(d, entry, "width", 0.0f);
+                page.line = NumOr(d, entry, "line", 0.0f) != 0.0f;
+                for (int k = 0; k < m && page.rowCount < kMaxRows; k++) {
+                    if (ReadRow(d, Jx::ArrAt(d, rows, k), page.rows[page.rowCount])) {
+                        page.rowCount++;
+                    }
+                }
+            }
+        }
+
         void ReadNav(const JxDoc &d, int obj)
         {
             s.navPitch = NumOr(d, obj, "pitch", 112.0f);
@@ -338,38 +396,25 @@ namespace S2Settings {
             ReadSounds(d, obj, s.navSounds);
 
             const int list = Jx::ObjGet(d, obj, "items");
-            for (int i = 0, n = Jx::ArrSize(d, list); i < n && s.pageCount < kMaxPages; i++) {
-                const int entry = Jx::ArrAt(d, list, i);
-                const int rows = Jx::ObjGet(d, entry, "page");
-                const int m = Jx::ArrSize(d, rows);
-                Page &page = s.pages[s.pageCount];
-                page.rows = m > 0 ? (Row *)calloc((size_t)(m < kMaxRows ? m : kMaxRows), sizeof(Row)) : NULL;
-                if (!page.rows) {
-                    continue;
-                }
-                s.pageCount++;
-                StrOf(d, entry, "text", page.text, sizeof(page.text));
-                page.line = NumOr(d, entry, "line", 0.0f) != 0.0f;
-                for (int k = 0; k < m && page.rowCount < kMaxRows; k++) {
-                    if (ReadRow(d, Jx::ArrAt(d, rows, k), page.rows[page.rowCount])) {
-                        page.rowCount++;
-                    }
-                }
-            }
+            ReadPages(d, list);
+            s.navCount = s.pageCount;
         }
 
         void ReadContent(const JxDoc &d, int obj)
         {
             s.rowHeight = NumOr(d, obj, "rowHeight", 128.0f);
             s.textX = NumOr(d, obj, "textX", 36.0f);
+            s.infoSize = (int)NumOr(d, obj, "infoSize", 26.0f);
+            s.infoInset = NumOr(d, obj, "infoInset", 12.0f);
+            s.infoTextX = NumOr(d, obj, "infoTextX", 28.0f);
             s.rowSize = (int)NumOr(d, obj, "rowSize", 40.0f);
             s.textSize = (int)NumOr(d, obj, "textSize", 28.0f);
             s.asideSize = (int)NumOr(d, obj, "asideSize", 25.0f);
             s.headerSize = (int)NumOr(d, obj, "headerSize", 28.0f);
-            s.scrollMargin = NumOr(d, obj, "scrollMargin", 64.0f);
             s.asideInset = NumOr(d, obj, "asideInset", 12.0f);
             s.headerHeight = NumOr(d, obj, "headerHeight", 80.0f);
             s.infoHeight = NumOr(d, obj, "infoHeight", 90.0f);
+            s.subList = Jx::ObjGet(d, obj, "pages");
             const int help = Jx::ObjGet(d, obj, "help");
             s.helpHeight = NumOr(d, help, "h", 310.0f);
             s.helpGap = NumOr(d, help, "gap", 64.0f);
@@ -422,10 +467,8 @@ namespace S2Settings {
             s.toggleInk = ColorAt(d, toggle, "knobColor");
             ReadSounds(d, obj, s.contentSounds);
             S2Document::Read(d, Jx::ObjGet(d, obj, "documents"));
+            S2KeyMeter::Read(d, Jx::ObjGet(d, obj, "keyMeter"));
             const int sounds = Jx::ObjGet(d, obj, "sounds");
-            StrOf(d, sounds, "toggle", s.toggleClip, kClipName);
-            StrOf(d, sounds, "radio", s.radioClip, kClipName);
-            StrOf(d, sounds, "slider", s.sliderClip, kClipName);
         }
 
         void ReadElement(const JxDoc &d, int obj)
@@ -446,7 +489,7 @@ namespace S2Settings {
             e.y = NumOr(d, obj, "y", 0.0f);
             e.w = NumOr(d, obj, "w", 0.0f);
             e.h = NumOr(d, obj, "h", 0.0f);
-            for (int i = 0; i < 6 && info->colors[i]; i++) {
+            for (int i = 0; i < 7 && info->colors[i]; i++) {
                 e.colors[i] = ColorAt(d, obj, info->colors[i]);
             }
             if (e.kind == KindTitle) {
@@ -458,18 +501,6 @@ namespace S2Settings {
             } else if (e.kind == KindContent) {
                 s.content = &e;
                 ReadContent(d, obj);
-            } else if (e.kind == KindPopup) {
-                s.popup = &e;
-                s.popupRow = NumOr(d, obj, "rowHeight", 94.0f);
-                s.popupTextSize = (int)NumOr(d, obj, "textSize", 40.0f);
-                s.popupMax = NumOr(d, obj, "maxHeight", 822.0f);
-                s.popupTop = NumOr(d, obj, "top", 108.0f);
-                s.popupBottom = NumOr(d, obj, "bottom", 956.0f);
-                s.popupOutset = NumOr(d, obj, "rightOutset", 6.0f);
-                s.popupGap = NumOr(d, obj, "menuGap", 14.0f);
-                s.popupMiddle = NumOr(d, obj, "menuMiddle", 532.0f);
-                s.popupPad = NumOr(d, obj, "textX", 32.0f);
-                StrOf(d, obj, "alpha", s.popupAlpha, sizeof(s.popupAlpha));
             } else if (e.kind == KindHints) {
                 s.hints = &e;
                 const int text = Jx::ObjGet(d, obj, "text");
@@ -488,7 +519,10 @@ namespace S2Settings {
             for (int i = 0, n = Jx::ArrSize(d, list); i < n && s.elementCount < kMaxElements; i++) {
                 ReadElement(d, Jx::ArrAt(d, list, i));
             }
-            return s.nav && s.content && s.popup && s.pageCount > 0;
+            if (s.content) {
+                ReadPages(d, s.subList);
+            }
+            return s.nav && s.content && s.pageCount > 0;
         }
 
         void FreePages()
@@ -512,7 +546,20 @@ namespace S2Settings {
         /// @brief A row for one of the paired Bluetooth devices, by its place in their list.
         bool IsDevice(const Row &row) { return strcmp(row.action, "btDevice") == 0; }
 
-        bool Shown(int i) { return (!RowAt(i).showIf[0] && !IsDevice(RowAt(i))) || s_state[i].shown; }
+        bool UserThere(const Row &row) { return row.value >= 0 && row.value < s_host->avatarCount(); }
+
+        bool Shown(int i)
+        {
+            const Row &row = RowAt(i);
+            if (row.type == RowUser) {
+                return UserThere(row);
+            }
+            /* The console takes eight users; then there is nothing to add. */
+            if (strcmp(row.action, "addUser") == 0 && s_host->avatarCount() >= kUsersMax) {
+                return false;
+            }
+            return (!row.showIf[0] && !IsDevice(row)) || s_state[i].shown;
+        }
 
         void ReadShown(int i)
         {
@@ -582,7 +629,7 @@ namespace S2Settings {
                 FillText(row, state.text, sizeof(state.text));
                 return;
             }
-            if (row.type == RowInfo || row.type == RowButton) {
+            if (row.type == RowInfo || row.type == RowInfoHead || row.type == RowButton) {
                 state.known = s_host->settingText(row.key, state.text, sizeof(state.text)) >= 0;
                 state.text[sizeof(state.text) - 1] = 0;
                 return;
@@ -602,6 +649,11 @@ namespace S2Settings {
             memset(s_state, 0, sizeof(s_state));
             for (int i = 0; i < s.pages[s_page].rowCount; i++) {
                 ReadValue(i);
+                /* Summing what is on the storages takes a moment: once each time settings open. */
+                if (s.pages[s_page].rows[i].type == RowMeter && !s_storageRead) {
+                    S2DataMng::ReadStorage(s_host);
+                    s_storageRead = true;
+                }
                 s_state[i].frame = 1000;
                 s_state[i].showFrame = 1000;
             }
@@ -665,6 +717,35 @@ namespace S2Settings {
             return -1;
         }
 
+        /// @return Where up (-1) or down (1) goes from a row, or -1: the cards are a grid.
+        int RowStep(int from, int delta)
+        {
+            const Page &page = s.pages[s_page];
+            if (from >= 0 && page.rows[from].type == RowUser) {
+                const int user = page.rows[from].value, count = s_host->avatarCount();
+                const int to = user + delta * kUsersPerLine;
+                if (to >= 0 && to < count) {
+                    return from + delta * kUsersPerLine;
+                }
+                if (delta > 0 && user / kUsersPerLine < (count - 1) / kUsersPerLine) {
+                    return from + (count - 1 - user); /* a shorter last line: its last card */
+                }
+                /* Past the cards: the next row that is not one. */
+                for (int i = from + delta; i >= 0 && i < page.rowCount; i += delta) {
+                    if (page.rows[i].type != RowUser && Focusable(page.rows[i]) && Shown(i)) {
+                        return i;
+                    }
+                }
+                return -1;
+            }
+            const int next = NextRow(from, delta);
+            /* Up into the cards: the first of the last line. */
+            if (delta < 0 && next >= 0 && page.rows[next].type == RowUser) {
+                return next - page.rows[next].value % kUsersPerLine;
+            }
+            return next;
+        }
+
         /* ---- layout of a page ---- */
 
         struct Place { float y, h; };
@@ -689,6 +770,19 @@ namespace S2Settings {
                 const bool was = before && row.showIf[0] && (float)s_state[i].showFrame < kShowFrames;
                 if (pageIndex == s_page && Shown(i) == was) {
                     out[i] = { y, 0.0f };
+                    continue;
+                }
+                if (row.type == RowUser) {
+                    if (!UserThere(row)) {
+                        out[i] = { y, 0.0f };
+                    } else if (row.value % kUsersPerLine != 0) {
+                        out[i] = { y - kCardH, kCardH }; /* beside the one before */
+                    } else {
+                        y += previous ? kCardLineGap : kCardsTop;
+                        out[i] = { y, kCardH };
+                        y += kCardH;
+                        previous = &row;
+                    }
                     continue;
                 }
                 if (previous) {
@@ -720,6 +814,12 @@ namespace S2Settings {
                     h = 1.0f;
                 } else if (row.type == RowInfo) {
                     h = row.height > 0.0f ? row.height : s.infoHeight;
+                } else if (row.type == RowMeter) {
+                    h = S2DataMng::kMeterBlock;
+                }
+                if (row.height > 0.0f
+                    && (row.type == RowButton || row.type == RowHeader || row.type == RowMeter || row.type == RowInfoHead)) {
+                    h = row.height;
                 }
                 out[i] = { y, h };
                 y += h;
@@ -730,7 +830,7 @@ namespace S2Settings {
 
         float MaxScroll(float height) { return height > s.content->h ? height - s.content->h : 0.0f; }
 
-        float NavHeight() { return s.navTop + (float)s.pageCount * s.navPitch + s.navBottom; }
+        float NavHeight() { return s.navTop + (float)s.navCount * s.navPitch + s.navBottom; }
 
         float MaxNavScroll() { return NavHeight() > s.nav->h ? NavHeight() - s.nav->h : 0.0f; }
 
@@ -743,20 +843,22 @@ namespace S2Settings {
             Place places[kMaxRows];
             const float max = MaxScroll(Measure(s_page, places));
             float to = at;
-            if (s_focus < 0 || NextRow(s_focus, -1) < 0) {
+            if (s_focus < 0) {
                 to = 0.0f;
-            } else if (NextRow(s_focus, 1) < 0) {
-                to = max; /* what follows the last button comes into view */
             } else {
-                to = Clamp(Lock(at, places[s_focus].y, places[s_focus].h, s.content->h, s.scrollMargin), max);
+                /* A finger only scrolls to a button that is not all in view. */
+                to = S2List::Follow(at, places[s_focus].y, places[s_focus].h, s.content->h, max, &how == &kTouch);
             }
             if (to != at) {
                 Start(s_motion, s_scroll, to, how.frames, how.ease);
             }
 
+            if (s_parent >= 0) {
+                return;
+            }
             const float navAt = s_navMotion.frame < s_navMotion.frames ? s_navMotion.to : s_navScroll;
-            float navTo = s_page == 0 ? 0.0f : s_page == s.pageCount - 1 ? MaxNavScroll()
-                          : Clamp(Lock(navAt, s.navTop + (float)s_page * s.navPitch, s.navHeight, s.nav->h, s.scrollMargin), MaxNavScroll());
+            float navTo = s_page == 0 ? 0.0f : s_page == s.navCount - 1 ? MaxNavScroll()
+                          : Clamp(Lock(navAt, s.navTop + (float)s_page * s.navPitch, s.navHeight, s.nav->h, S2List::s_config.margin), MaxNavScroll());
             if (navTo != navAt) {
                 Start(s_navMotion, s_navScroll, navTo, how.frames, how.ease);
             }
@@ -790,7 +892,10 @@ namespace S2Settings {
         /// @brief How much of a part of the cursor a button has: growing where it is, going where it was.
         float CursorPart(const InOut &c, Button button)
         {
-            if (s_popup != PopupOpen && Same(button, Current())) {
+            if (CursorHidden()) {
+                return 0.0f;
+            }
+            if (!S2Popup::IsOpen(S2Popup::OwnerSettings) && Same(button, Current())) {
                 return Clamp01(Eval(c.in, (float)s_cursorFrame, 1.0f));
             }
             for (const Leaving &l : s_leaving) {
@@ -811,7 +916,7 @@ namespace S2Settings {
             }
         }
 
-        void DrawCursor(const Box &b, Button button, Rgb overlay)
+        void DrawCursor(const Box &b, Button button)
         {
             float light = Same(button, s_decided) ? Clamp01(Eval(s.decide, (float)s_decideFrame, 0.0f)) : 0.0f;
             if (Same(button, s_touched)) {
@@ -821,7 +926,10 @@ namespace S2Settings {
             }
             if (light > 0.0f) {
                 SetOpacity(s_group * light);
-                Nine("btn_base", b.x, b.y, b.w, b.h, overlay);
+                Nine("btn_base", b.x, b.y, b.w, b.h, Highlight());
+            }
+            if (Same(button, Current())) {
+                Aim((float)b.x + (float)b.w * 0.5f);
             }
             const float opacity = CursorPart(s.cursor, button);
             if (opacity > 0.0f) {
@@ -867,7 +975,7 @@ namespace S2Settings {
 
         void DrawNav(const Element &e)
         {
-            for (int i = 0; i < s.pageCount; i++) {
+            for (int i = 0; i < s.navCount; i++) {
                 if (!NavShown(i)) {
                     continue;
                 }
@@ -876,7 +984,7 @@ namespace S2Settings {
                 DrawBase(NavBox(i), { i, -1 }, Col(e.colors[2]));
                 UiFit(s.navTextSize, kNarrowFont + i, s.pages[i].text, e.x + s.navTextX, center, s.navTextW, Col(e.colors[current ? 1 : 0]));
                 if (s.pages[i].line) {
-                    HLine(e.x + s.lineInset, y + s.navHeight - 1.0f, e.w - 2.0f * s.lineInset, Col(e.colors[3]));
+                    HLine(e.x + s.lineInset, y + (s.navHeight + s.navPitch) * 0.5f - 1.0f, e.w - 2.0f * s.lineInset, Col(e.colors[3]));
                 }
                 float bar = 0.0f;
                 if (current) {
@@ -889,9 +997,9 @@ namespace S2Settings {
                     Fill(b.x, b.y, b.w, b.h, Col(e.colors[1]), Clamp01(bar));
                 }
             }
-            for (int i = 0; i < s.pageCount; i++) {
+            for (int i = 0; i < s.navCount; i++) {
                 if (NavShown(i)) {
-                    DrawCursor(NavBox(i), { i, -1 }, Col(e.colors[0]));
+                    DrawCursor(NavBox(i), { i, -1 });
                 }
             }
         }
@@ -937,6 +1045,9 @@ namespace S2Settings {
             Pill(left, centerY - s.sliderBar * 0.5f, knob - left, s.sliderBar, Col(s.sliderFill));
             Centred("knob_rim", knob, centerY, Col(s.sliderRim));
             Centred("slider_knob", knob, centerY, Col(s.sliderFace));
+            if (Same(button, Current())) {
+                Aim((e.x + e.w * 0.5f) / kPx); /* the row's place, not the knob's */
+            }
             const float opacity = CursorPart(s.cursor, button);
             const Sprite *ring = Find("knob_cursor");
             if (ring && opacity > 0.0f) {
@@ -978,6 +1089,15 @@ namespace S2Settings {
         }
 
         /// @brief One row at its place.
+        /// @return What a row's cursor goes round: the row, or a user's card.
+        Box RowBoxOf(const Element &e, const Row &row, float y, float h)
+        {
+            if (row.type != RowUser) {
+                return Snap(e.x, y, e.w, h);
+            }
+            return Snap(e.x + kCardInset + (float)(row.value % kUsersPerLine) * kCardPitch, y, kCardW, h);
+        }
+
         void DrawRow(const Element &e, int pageIndex, int i, float y, float h)
         {
             const Row &row = s.pages[pageIndex].rows[i];
@@ -986,10 +1106,38 @@ namespace S2Settings {
             const Rgb ink = Col(e.colors[0]), sub = Col(e.colors[1]), rule = Col(e.colors[2]);
             /* The values belong to the current page; a leaving one only fades its texts. */
             const bool known = current && s_state[i].known;
-            if (Focusable(row) && row.type != RowSlider) {
+            if (Focusable(row) && row.type != RowSlider && row.type != RowUser) {
                 DrawBase(Snap(e.x, y, e.w, h), { pageIndex, i }, Col(e.colors[3]));
             }
             switch (row.type) {
+            case RowUser: {
+                const Box card = RowBoxOf(e, row, y, h);
+                Shadow("fill_sh", 10, card.x, card.y, card.w, card.h);
+                Nine("btn_base", card.x, card.y, card.w, card.h, Col(e.colors[5]));
+                const float middle = (float)card.x * kPx + kCardW * 0.5f;
+                const int picture = s_host->avatarPicture(row.value);
+                if (picture >= 0) {
+                    const Box face = Snap(middle - kCardPicture * 0.5f, y + kCardPictureY - kCardPicture * 0.5f,
+                                          kCardPicture, kCardPicture);
+                    Picture(picture, face.x, face.y, face.w, face.h);
+                }
+                const char *name = s_host->avatarName(row.value);
+                if (!name) {
+                    break;
+                }
+                const float width = UiWidth(s.rowSize, name), box = kCardW - 2.0f * kCardNameInset;
+                if (width <= box) {
+                    UiLine(s.rowSize, name, middle - width * 0.5f, y + kCardNameY, ink);
+                    break;
+                }
+                /* Too long for the card: the stock scrolling text while the cursor is on it. */
+                const float gap = 2.6f * (float)s.rowSize, speed = 3.0f * logf((float)s.rowSize / 25.0f + 1.0f);
+                const float frame = current && i == s_focus
+                                        ? fmodf((float)s_cursorFrame, 60.0f + (width + gap) / speed) - 60.0f : 0.0f;
+                ScrollText(s.rowSize, name, middle - box * 0.5f, y + kCardNameY + TextDrop(s.rowSize), box,
+                           frame > 0.0f ? frame * speed : 0.0f, gap, ink);
+                break;
+            }
             case RowToggle: {
                 const bool disabled = current && s_state[i].disabled;
                 UiLine(s.rowSize, row.text, e.x + s.textX, center, disabled ? Col(s.invalid) : ink);
@@ -1013,7 +1161,16 @@ namespace S2Settings {
                 }
                 break;
             case RowRadio: {
-                UiLine(s.rowSize, row.text, e.x + s.textX, center, ink);
+                float textX = e.x + s.textX;
+                if (row.swatch[0]) {
+                    const float x = e.x + kSwatchInset, y = center - kSwatchH * 0.5f;
+                    const Box rim = Snap(x - kSwatchLine, y - kSwatchLine, kSwatchW + 2.0f * kSwatchLine, kSwatchH + 2.0f * kSwatchLine);
+                    const Box face = Snap(x, y, kSwatchW, kSwatchH);
+                    Fill(rim.x, rim.y, rim.w, rim.h, Col("FgPaleMain"));
+                    Fill(face.x, face.y, face.w, face.h, Col(row.swatch));
+                    textX = x + kSwatchW + kSwatchGap;
+                }
+                UiLine(s.rowSize, row.text, textX, center, ink);
                 const float cx = ValueRight(e) - 24.0f;
                 if (known && s_state[i].value == row.value) {
                     Centred("radio_on", cx, center, Col(e.colors[4]));
@@ -1024,7 +1181,7 @@ namespace S2Settings {
                 break;
             }
             case RowButton:
-                UiLine(s.rowSize, row.text, e.x + s.textX, center, ink);
+                UiLine(s.rowSize, row.text, row.center ? e.x + (e.w - UiWidth(s.rowSize, row.text)) * 0.5f : e.x + s.textX, center, ink);
                 if (known && IsDevice(row) && s_state[i].value) {
                     Centred("check_mark", ValueRight(e) - 24.0f, center, Col(e.colors[4]));
                 }
@@ -1032,21 +1189,59 @@ namespace S2Settings {
                     RightText(e, s_state[i].text, center, Col(e.colors[4]));
                 }
                 break;
-            case RowInfo:
-                UiLine(s.textSize, row.text, e.x + s.textX, center, ink);
+            case RowInfo: {
+                /* LSetTextInfoNet: every other row of the table lies on a plate. */
+                int above = 0;
+                for (int k = i - 1; k >= 0 && RowAt(k).type != RowInfoHead; k--) {
+                    above += Shown(k) ? 1 : 0;
+                }
+                if (above % 2) {
+                    const Box plate = Snap(e.x + s.infoInset, y, e.w - 2.0f * s.infoInset, h);
+                    Fill(plate.x, plate.y, plate.w, plate.h, Col(e.colors[5]));
+                }
+                const float right = e.x + e.w - s.infoTextX;
+                UiLine(s.infoSize, row.text, e.x + s.infoTextX, center, ink);
                 if (known && strcmp(row.key, "inetBars") == 0) {
                     char name[16];
                     snprintf(name, sizeof(name), "net_wifi%c_i", s_state[i].text[0]);
-                    Centred(name, ValueRight(e) - 24.0f, center, Col(e.colors[2]));
+                    Centred(name, right - 24.0f, center, Col(e.colors[2]));
                     name[10] = 'a';
-                    Centred(name, ValueRight(e) - 24.0f, center, sub);
+                    Centred(name, right - 24.0f, center, sub);
                 } else if (known) {
-                    UiLine(s.textSize, s_state[i].text, ValueRight(e) - UiWidth(s.textSize, s_state[i].text), center, sub);
+                    UiLine(s.infoSize, s_state[i].text, right - UiWidth(s.infoSize, s_state[i].text), center, sub);
                 }
+            }
+                break;
+            case RowInfoHead: {
+                /* LSetTextInfoHead: the table's name and, against its right, how the console is connected. */
+                const Box plate = Snap(e.x + s.infoInset - 20.0f, y, e.w - 2.0f * s.infoInset + 40.0f, h);
+                Fill(plate.x, plate.y, plate.w, plate.h, Col(e.colors[5]));
+                const float right = e.x + e.w - s.infoTextX + 4.0f;
+                UiLine(s.textSize, row.text, e.x + s.infoTextX - 4.0f, center, ink);
+                if (known) {
+                    UiLine(s.textSize, s_state[i].text, right - UiWidth(s.textSize, s_state[i].text), center, ink);
+                }
+            }
                 break;
             case RowHeader:
-                UiLine(s.headerSize, row.text, e.x + s.textX, center, sub);
+            {
+                /* LCmnHeader2 with its mark. */
+                const Box mark = Snap(e.x, center - 18.0f, 6.0f, 36.0f);
+                Fill(mark.x, mark.y, mark.w, mark.h, ink);
+                UiLine(s.headerSize, row.text, e.x + 21.0f, center, ink);
+            }
                 break;
+            case RowMeter: {
+                const S2Document::Ink meter = { ink, sub, rule, Col(e.colors[5]), Col(e.colors[3]), Col(e.colors[4]),
+                                                Col(s.toggleOff) };
+                const float left = e.x;
+                S2DataMng::DrawMeter(0, left, y + S2DataMng::kMeterTitle, meter);
+                S2DataMng::DrawMeter(1, left + S2DataMng::kMeterStep, y + S2DataMng::kMeterTitle, meter);
+                S2DataMng::DrawLegend(e.x,
+                                      y + S2DataMng::kLegendRow,
+                                      meter);
+                break;
+            }
             case RowAside:
                 Paragraph(s.asideSize, TextOf(pageIndex, i), e.x + s.asideInset, y, textWidth, sub, true);
                 break;
@@ -1089,10 +1284,10 @@ namespace S2Settings {
                 break;
             }
             if (row.type != RowLine && (row.line == 1 || row.line == 3)) {
-                HLine(e.x + s.lineInset, y, e.w - 2.0f * s.lineInset, rule);
+                HLine(e.x, y, e.w, rule);
             }
             if (row.type != RowLine && (row.line == 1 || row.line == 2)) {
-                HLine(e.x + s.lineInset, y + h - 1.0f, e.w - 2.0f * s.lineInset, rule);
+                HLine(e.x, y + h - 1.0f, e.w, rule);
             }
         }
 
@@ -1136,7 +1331,12 @@ namespace S2Settings {
                 const float y = e.y + places[i].y - scroll;
                 if (Focusable(page.rows[i]) && page.rows[i].type != RowSlider && places[i].h > 0.0f
                     && y + places[i].h >= e.y && y <= limit) {
-                    DrawCursor(Snap(e.x, y, e.w, places[i].h), { pageIndex, i }, ink);
+                    const Box b = RowBoxOf(e, page.rows[i], y, places[i].h);
+                    DrawCursor(b, { pageIndex, i });
+                    if (pageIndex == s_page && i == s_popupRow) {
+                        S2Popup::DrawRing(b, s_group * S2Popup::Ring(S2Popup::OwnerSettings));
+                        SetOpacity(s_group);
+                    }
                 }
             }
             const float height = Measure(pageIndex, places);
@@ -1146,6 +1346,9 @@ namespace S2Settings {
                 Pill(s.barX, y, s.barW, bar, rule);
             }
         }
+
+        /// @return How much of the page shows after going into or out of a sub-page.
+        float SubShown() { return Clamp01(Eval(s.page.in, (float)s_subFrame, 1.0f)); }
 
         void DrawContent(const Element &e)
         {
@@ -1157,6 +1360,7 @@ namespace S2Settings {
             } else if (s_oldPage >= 0) {
                 opacity = Eval(s.page.in, (float)s_pageFrame - LastFrame(s.page.out), 1.0f);
             }
+            opacity *= SubShown();
             if (opacity <= 0.0f) {
                 return;
             }
@@ -1169,98 +1373,27 @@ namespace S2Settings {
 
         /* ---- the choices of a select row ---- */
 
-        /// The stock pop-up menu (UiCommonPopupMenu): a list of values over the button, or commands beside it.
-        struct PopupBox { float x, y, w, h; };
-
-        PopupBox PopupAt()
+        /// @brief Put the dropdown on a row: its values, or a device's commands.
+        void OpenChoices(int index)
         {
-            const float list = (float)RowAt(s_popupRow).optionCount * s.popupRow;
-            const float h = list < s.popupMax ? list : s.popupMax;
-            return { s_popupX, s_popupY, s.popup->w, h };
-        }
-
-        /// @brief Keep the entry under the cursor inside a list that is too long.
-        void ScrollPopup()
-        {
-            const PopupBox p = PopupAt();
-            const float top = (float)s_choice * s.popupRow, list = (float)RowAt(s_popupRow).optionCount * s.popupRow;
-            s_popupScroll = s_popupScroll > top ? top : s_popupScroll;
-            s_popupScroll = s_popupScroll < top + s.popupRow - p.h ? top + s.popupRow - p.h : s_popupScroll;
-            s_popupScroll = Clamp(s_popupScroll, list - p.h);
-        }
-
-        void OpenPopup()
-        {
+            const Row &row = s.pages[s_page].rows[index];
             Place places[kMaxRows];
             Measure(s_page, places);
-            const float top = s.content->y + places[s_popupRow].y - s_scroll, height = places[s_popupRow].h;
-            const float anchor = top + height * 0.5f, h = PopupAt().h;
-            float right = s.content->x + s.content->w, y = 0.0f;
-            if (IsDevice(RowAt(s_popupRow))) {
-                /* Commands stay clear of their button: under one in the upper half, over any other. */
-                const bool under = anchor <= s.popupMiddle;
-                right += under ? s.popupOutset : -s.popupOutset;
-                y = under ? top + height + s.popupGap : top - s.popupGap - h;
-            } else {
-                /* Values: the chosen one lies on the button. Near an edge the list moves by whole entries. */
-                right += s.popupOutset;
-                y = anchor - ((float)s_choice + 0.5f) * s.popupRow;
-                if (y < s.popupTop) {
-                    y += ceilf((s.popupTop - y) / s.popupRow) * s.popupRow;
-                }
-                if (y + h > s.popupBottom) {
-                    y -= ceilf((y + h - s.popupBottom) / s.popupRow) * s.popupRow;
-                }
-                y = y < s.popupTop ? s.popupTop : y;
-            }
-            s_popupX = right - s.popup->w;
-            s_popupY = y;
-            s_popupScroll = 0.0f;
-            ScrollPopup();
-        }
-
-        void DrawPopup(const Element &e)
-        {
-            if (s_popup == PopupClosed) {
-                return;
-            }
-            const float opacity = Clamp01(s_popup == PopupOpen ? Eval(s.popupFade.in, (float)s_popupFrame, 1.0f)
-                                                               : Eval(s.popupFade.out, (float)s_popupFrame, 0.0f));
-            const Row &row = RowAt(s_popupRow);
-            const PopupBox p = PopupAt();
-            SetOpacity(opacity);
-            Fill(0, 0, 1280, 720, Col(e.colors[5]), AlphaLevel(s.popupAlpha));
-            const Box plate = Snap(p.x, p.y, p.w, p.h);
-            Nine("card", plate.x, plate.y, plate.w, plate.h, Col(e.colors[1]));
-            for (int i = 0; i < row.optionCount; i++) {
-                const float y = p.y + (float)i * s.popupRow - s_popupScroll;
-                if (y < p.y - 0.5f || y + s.popupRow > p.y + p.h + 0.5f) {
-                    continue;
-                }
-                const Box item = Snap(p.x, y, p.w, s.popupRow);
-                if (i == s_choice) {
-                    Nine("btn_base", item.x, item.y, item.w, item.h, Col(e.colors[2]));
-                }
-                const float center = y + s.popupRow * 0.5f, radio = p.x + p.w - s.popupPad - 24.0f;
-                const bool chosen = !IsDevice(row) && s_state[s_popupRow].known &&
-                                    s_state[s_popupRow].value == row.options[i].value;
-                UiLine(s.popupTextSize, row.options[i].text, p.x + s.popupPad, center, Col(e.colors[chosen ? 4 : 0]));
-                if (IsDevice(row)) {
-                    continue; /* commands, not values */
-                }
-                if (chosen) {
-                    Centred("radio_on", radio, center, Col(e.colors[4]));
-                    Centred("radio_dot", radio, center, Col(s.toggleInk));
-                } else {
-                    Centred("radio", radio, center, Col(e.colors[3]));
+            S2Popup::Request r = {};
+            r.commands = IsDevice(row);
+            r.chosen = -1;
+            for (int i = 0; i < row.optionCount && i < S2Popup::kMaxEntries; i++) {
+                r.texts[r.count++] = row.options[i].text;
+                if (!r.commands && s_state[index].known && row.options[i].value == s_state[index].value) {
+                    r.chosen = i;
                 }
             }
-            if (s_popup == PopupOpen) {
-                const Box f = Snap(p.x, p.y + (float)s_choice * s.popupRow - s_popupScroll, p.w, s.popupRow);
-                Shadow("btn_line_sh", 11, f.x - 4, f.y - 4, f.w + 8, f.h + 8);
-                CursorLine("btn_line", f.x - 4, f.y - 4, f.w + 8, f.h + 8, 11);
-            }
-            SetOpacity(1.0f);
+            r.cursor = r.chosen < 0 ? 0 : r.chosen;
+            r.top = s.content->y + places[index].y - s_scroll;
+            r.height = places[index].h;
+            r.right = s.content->x + s.content->w;
+            s_popupRow = index;
+            S2Popup::Open(S2Popup::OwnerSettings, r);
         }
 
         /// @return How much of the categories and their page shows.
@@ -1285,26 +1418,46 @@ namespace S2Settings {
                                    : after <= 0.0f ? 0.0f : Clamp01(Eval(s.page.in, after, 1.0f));
         }
 
+        /* A document's footer keys, as drawn: for touch. */
+        struct FooterKey {
+            unsigned long long button;
+            float left, right;
+        } s_keys[2];
+        int s_keyCount = 0;
+
         void DrawHints(const Element &e)
         {
             float right = e.x;
+            const bool live = !S2Popup::Busy(S2Popup::OwnerSettings) && !S2Popup::Busy(S2Popup::OwnerNetwork)
+                              && !S2Dialog::IsOpen();
             /* The network list searches with Y and puts that last; Bluetooth pairing uses X. */
             const bool network = S2Network::Searches();
             if (s_doc == DocIn && S2Document::Searches() && !network) {
                 s_searchRight = right;
-                Hint(right, e.y, "\xEE\x83\xA2", s.searchText, Col(e.colors[0]));
+                Hint(right, e.y, "\xEE\x83\xA2", s.searchText, Col(e.colors[0]), live);
                 s_searchLeft = right + 22.0f;
             }
             if (s_doc != DocIn || S2Document::Takes()) {
-                Hint(right, e.y, "\xEE\x83\xA0", s.okText, Col(e.colors[0]));
+                Hint(right, e.y, "\xEE\x83\xA0", s.okText, Col(e.colors[0]), live);
             }
             s_okLeft = right + 22.0f;
-            Hint(right, e.y, "\xEE\x83\xA1", s.backText, Col(e.colors[0]));
+            Hint(right, e.y, "\xEE\x83\xA1", s.backText, Col(e.colors[0]), live);
             s_backLeft = right + 22.0f;
+            s_keyCount = 0;
+            for (int i = 0; s_doc == DocIn && i < 2; i++) {
+                unsigned long long button = 0;
+                const char *glyph = NULL, *text = S2Document::Key(i, button, glyph);
+                if (!text) {
+                    break;
+                }
+                const float from = right;
+                Hint(right, e.y, glyph, text, Col(e.colors[0]), live);
+                s_keys[s_keyCount++] = { button, right + 22.0f, from };
+            }
             const bool password = S2Network::ViewsPassword();
             if (s_doc == DocIn && (network || password)) {
                 s_searchRight = right;
-                Hint(right, e.y, "\xEE\x83\xA3", password ? s.viewText : s.searchText, Col(e.colors[0]));
+                Hint(right, e.y, "\xEE\x83\xA3", password ? s.viewText : s.searchText, Col(e.colors[0]), live);
                 s_searchLeft = right + 22.0f;
             }
         }
@@ -1321,10 +1474,21 @@ namespace S2Settings {
                 case KindTitle:
                     if (s_doc != DocNone && DocShown() > 0.0f) {
                         SetOpacity(s_group * DocShown());
-                        UiLine(s.titleSize, S2Document::Title(), e.x, e.y, color);
+                        if (!S2Document::DrawHeader(e.x, e.y, color)) {
+                            UiLine(s.titleSize, S2Document::Title(), e.x, e.y, color);
+                        }
+                    } else if (s_parent >= 0) {
+                        SetOpacity(s_group * MenuShown() * SubShown());
+                        UiLine(s.titleSize, s.pages[s_page].text, e.x, e.y, color);
                     } else {
                         SetOpacity(s_group * MenuShown());
-                        UiLine(s.titleSize, s.title, e.x, e.y, color);
+                        /* The gear, then the name. */
+                        const Sprite *gear = Find("title_gear");
+                        if (gear) {
+                            const Box g = Snap(e.x + 26.5f - 33.5f, e.y - 1.5f - 33.5f, 67.0f, 67.0f);
+                            Put("title_gear", color, g.x, g.y);
+                        }
+                        UiLine(s.titleSize, s.title, e.x + 63.0f, e.y, color);
                     }
                     SetOpacity(s_group);
                     break;
@@ -1373,6 +1537,44 @@ namespace S2Settings {
             return ok;
         }
 
+        /* A slider sounds when it starts to move and when it is let go. */
+        void Sliding()
+        {
+            if (!s_sliding) {
+                s_sliding = true;
+                Play(Cue().sliderStart);
+            }
+        }
+
+        void SettleSlider(unsigned long long held, int touchCount)
+        {
+            if (s_sliding && touchCount == 0 && !(held & (HidNpadButton_AnyLeft | HidNpadButton_AnyRight))) {
+                s_sliding = false;
+                Play(Cue().sliderFinish);
+            }
+        }
+
+        /// @brief The cue of the cursor arriving on a row, by the stock button it is.
+        const char *RowCue(int index, bool repeat)
+        {
+            const Row &row = RowAt(index);
+            switch (row.type) {
+            case RowToggle: return Cue().toggle[repeat];
+            case RowSelect: return Cue().select[repeat];
+            case RowSlider: return Cue().slider[repeat];
+            case RowRadio: return Cue().radio[repeat];
+            case RowUser: return Cue().user[repeat];
+            case RowButton:
+                /* One that shows a value is stock's select or input row. */
+                if (row.key[0] && !IsDevice(row)) {
+                    return Cue().select[repeat];
+                }
+                break;
+            default: break;
+            }
+            return s.contentSounds.cursor[repeat];
+        }
+
         void Slide(int row, int steps, bool repeat)
         {
             const Row &r = RowAt(row);
@@ -1386,7 +1588,7 @@ namespace S2Settings {
                 return;
             }
             if (Store(row, value)) {
-                Play(s.sliderClip);
+                Sliding();
             }
         }
 
@@ -1408,6 +1610,55 @@ namespace S2Settings {
             return strncmp(row.action, "applet:", kAppletPrefix) == 0 ? atoi(row.action + kAppletPrefix) : -1;
         }
 
+        /// @brief The content's place: the layout's beside the categories, or a sub-page's own across the screen.
+        void PlaceContent(float x, float w)
+        {
+            Element &content = s.elements[s.content - s.elements];
+            content.x = x;
+            content.w = w;
+        }
+
+        /// @brief Show a page in place of the one shown, with the cursor on a row.
+        void Switch(int page, int focus, float scroll)
+        {
+            Leave();
+            s_page = page;
+            s_oldPage = -1;
+            s_scroll = scroll;
+            s_motion = {};
+            s_glide.Stop();
+            s_cursorFrame = 0;
+            s_limitX = s_limitY = 0;
+            s_subFrame = 0;
+            ReadPage();
+            s_focus = focus >= 0 ? focus : NextRow(-1, 1);
+        }
+
+        void EnterSub(const char *name)
+        {
+            for (int i = s.navCount; i < s.pageCount; i++) {
+                if (strcmp(s.pages[i].name, name) == 0) {
+                    s_parent = s_page;
+                    s_parentFocus = s_focus;
+                    s_parentScroll = s_scroll;
+                    s_contentX = s.content->x;
+                    s_contentW = s.content->w;
+                    PlaceContent((1920.0f - s.pages[i].width) * 0.5f, s.pages[i].width);
+                    Switch(i, -1, 0.0f);
+                    return;
+                }
+            }
+            Play(s_sheet.invalidClip);
+        }
+
+        void LeaveSub()
+        {
+            const int parent = s_parent;
+            s_parent = -1;
+            PlaceContent(s_contentX, s_contentW);
+            Switch(parent, s_parentFocus, s_parentScroll);
+        }
+
         void Act(int row)
         {
             const Row &r = RowAt(row);
@@ -1424,11 +1675,13 @@ namespace S2Settings {
                     s_doc = DocIn;
                     s_docFrame = 0;
                 }
+            } else if (strncmp(r.action, "page:", kPagePrefix) == 0) {
+                EnterSub(r.action + kPagePrefix);
             } else if (strncmp(r.action, "doc:", kDocPrefix) == 0) {
                 if (S2Document::Open(s_host, r.action + kDocPrefix, { s.content->y, s.content->h })) {
                     s_doc = DocIn;
                     s_docFrame = 0;
-                } else {
+                } else if (!S2Dialog::IsOpen()) { /* it may say why in a dialog of its own */
                     Play(s_sheet.invalidClip);
                 }
             }
@@ -1438,7 +1691,7 @@ namespace S2Settings {
         {
             return AppletOf(row) >= 0 || strcmp(row.action, "nickname") == 0 || strcmp(row.action, "addUser") == 0
                    || strcmp(row.action, "legal:notices") == 0 || strncmp(row.action, "doc:", kDocPrefix) == 0
-                   || strcmp(row.action, "btPair") == 0;
+                   || strcmp(row.action, "btPair") == 0 || strncmp(row.action, "page:", kPagePrefix) == 0;
         }
 
         /// @brief Open the applet once the screen is covered. The menu sleeps until it is closed.
@@ -1465,8 +1718,10 @@ namespace S2Settings {
 
         void Toggle(int row)
         {
-            if (Store(row, !s_state[row].value)) {
-                Play(s.toggleClip);
+            const bool on = !s_state[row].value;
+            if (Store(row, on)) {
+                Play(Cue().toggleDecide);
+                Play(on ? Cue().toggleOn : Cue().toggleOff);
             }
         }
 
@@ -1515,11 +1770,7 @@ namespace S2Settings {
             snprintf(row.options[S2Bluetooth::ChoiceRemove].text, sizeof(row.options[0].text), "Remove Device");
             Light();
             Play(s.contentSounds.decide);
-            s_popup = PopupOpen;
-            s_popupFrame = 0;
-            s_popupRow = s_focus;
-            s_choice = 0;
-            OpenPopup();
+            OpenChoices(s_focus);
         }
 
         void Decide()
@@ -1550,26 +1801,23 @@ namespace S2Settings {
                 break;
             case RowRadio:
                 Light();
-                if (Store(s_focus, row.value)) {
-                    Play(s.radioClip);
+                {
+                    const bool same = state.known && state.value == row.value;
+                    if (Store(s_focus, row.value)) {
+                        Play(same ? Cue().radioUnchanged : Cue().radioCheck);
+                    }
                 }
                 break;
             case RowSelect:
                 if (state.known && row.optionCount > 0) {
                     Light();
                     Play(s.contentSounds.decide);
-                    s_popup = PopupOpen;
-                    s_popupFrame = 0;
-                    s_popupRow = s_focus;
-                    s_choice = 0;
-                    for (int i = 0; i < row.optionCount; i++) {
-                        s_choice = row.options[i].value == state.value ? i : s_choice;
-                    }
-                    OpenPopup();
+                    OpenChoices(s_focus);
                 } else {
                     Play(s_sheet.invalidClip);
                 }
                 break;
+            case RowUser:
             case RowButton:
                 if (IsDevice(row)) {
                     OpenDevice();
@@ -1588,7 +1836,9 @@ namespace S2Settings {
 
         void Back()
         {
-            if (s_focus >= 0) {
+            if (s_parent >= 0) {
+                LeaveSub();
+            } else if (s_focus >= 0) {
                 MoveTo(s_page, -1);
             } else {
                 StartClosing();
@@ -1596,66 +1846,21 @@ namespace S2Settings {
             Play(s.cancelClip);
         }
 
-        void ClosePopup()
-        {
-            s_popup = PopupClosing;
-            s_popupFrame = 0;
-        }
-
-        void Choose()
+        void Choose(int choice)
         {
             if (IsDevice(RowAt(s_popupRow))) {
                 Play(s.contentSounds.decide);
-                ClosePopup();
-                S2Bluetooth::Choose(s_host, RowAt(s_popupRow).value, (S2Bluetooth::Choice)s_choice);
-                return;
-            }
-            if (Store(s_popupRow, RowAt(s_popupRow).options[s_choice].value)) {
-                Play(s.radioClip);
-            }
-            ClosePopup();
-        }
-
-        void PopupInput(unsigned long long down, unsigned long long moves, const LayoutTouch *touches, int count)
-        {
-            float x = 0.0f, y = 0.0f;
-            const Row &row = RowAt(s_popupRow);
-            const PopupBox p = PopupAt();
-            if (s_host->takeTap(&x, &y) != 0) {
-                const int i = (int)((y - p.y + s_popupScroll) / s.popupRow);
-                if (x >= p.x && x < p.x + p.w && y >= p.y && y < p.y + p.h && i < row.optionCount) {
-                    s_choice = i;
-                    Choose();
-                } else if (x < p.x || x >= p.x + p.w || y < p.y || y >= p.y + p.h) {
-                    Play(s.cancelClip);
-                    ClosePopup();
-                }
-                return;
-            }
-            (void)touches;
-            (void)count;
-            if (down & HidNpadButton_A) {
-                Choose();
-            } else if (down & HidNpadButton_B) {
-                Play(s.cancelClip);
-                ClosePopup();
-            } else if (moves & (HidNpadButton_AnyUp | HidNpadButton_AnyDown)) {
-                const int to = s_choice + (moves & HidNpadButton_AnyUp ? -1 : 1);
-                if (to >= 0 && to < row.optionCount) {
-                    s_choice = to;
-                    ScrollPopup();
-                    Play(s.contentSounds.cursor[0]);
-                } else if (down & (HidNpadButton_AnyUp | HidNpadButton_AnyDown)) {
-                    Play(s_sheet.limitClip);
-                }
+                S2Bluetooth::Choose(s_host, RowAt(s_popupRow).value, (S2Bluetooth::Choice)choice);
+            } else {
+                Store(s_popupRow, RowAt(s_popupRow).options[choice].value);
             }
         }
 
         void Move(int delta, bool repeat)
         {
-            const bool nav = s_focus < 0;
-            const int to = nav ? s_page + delta : NextRow(s_focus, delta);
-            if (to < 0 || (nav && to >= s.pageCount)) {
+            const bool nav = s_focus < 0 && s_parent < 0;
+            const int to = nav ? s_page + delta : RowStep(s_focus, delta);
+            if (to < 0 || (nav && to >= s.navCount)) {
                 if (!repeat) {
                     Limit(0, delta);
                     Play(s_sheet.limitClip);
@@ -1664,7 +1869,7 @@ namespace S2Settings {
             }
             const Follow &how = repeat ? kRepeat : kPress;
             nav ? MoveTo(to, -1, how) : MoveTo(s_page, to, how);
-            Play((nav ? s.navSounds : s.contentSounds).cursor[repeat]);
+            Play(nav ? s.navSounds.cursor[repeat] : RowCue(to, repeat));
         }
 
         Button ButtonAt(float x, float y)
@@ -1673,10 +1878,10 @@ namespace S2Settings {
             if (y < content.y || y >= content.y + content.h) {
                 return kNoButton;
             }
-            if (x >= nav.x && x < nav.x + nav.w) {
+            if (s_parent < 0 && x >= nav.x && x < nav.x + nav.w) {
                 const float at = y - nav.y - s.navTop + s_navScroll;
                 const int page = (int)floorf(at / s.navPitch);
-                if (page >= 0 && page < s.pageCount && at - (float)page * s.navPitch < s.navHeight) {
+                if (page >= 0 && page < s.navCount && at - (float)page * s.navPitch < s.navHeight) {
                     return { page, -1 };
                 }
             } else if (x >= content.x && x < content.x + content.w) {
@@ -1685,6 +1890,10 @@ namespace S2Settings {
                 const float at = y - content.y + s_scroll;
                 for (int i = 0; i < s.pages[s_page].rowCount; i++) {
                     if (Focusable(RowAt(i)) && Shown(i) && at >= places[i].y && at < places[i].y + places[i].h) {
+                        const float left = content.x + kCardInset + (float)(RowAt(i).value % kUsersPerLine) * kCardPitch;
+                        if (RowAt(i).type == RowUser && (x < left || x >= left + kCardW)) {
+                            continue;
+                        }
                         return { s_page, i };
                     }
                 }
@@ -1700,78 +1909,51 @@ namespace S2Settings {
             const int raw = (int)lroundf(Clamp01((x - track.x) / track.w) * (float)(r.max - r.min));
             const int value = r.min + (raw + r.step / 2) / r.step * r.step;
             if (s_state[row].known && value != s_state[row].value && Store(row, value)) {
-                Play(s.sliderClip);
+                Sliding();
             }
-        }
-
-        /// @brief Let a list run on after the finger, unless it is at an end.
-        void Fling()
-        {
-            Place places[kMaxRows];
-            const float max = s_dragNav ? MaxNavScroll() : MaxScroll(Measure(s_page, places));
-            float &at = s_dragNav ? s_navScroll : s_scroll;
-            if (s_sampleCount < 2 || at <= 0.0f || at >= max) {
-                return;
-            }
-            int frames = 0;
-            const float v = S2Motion::Fling(s_samples, s_sampleCount, frames);
-            Start(s_dragNav ? s_navMotion : s_motion, at, Clamp(at - v, max), frames, EaseOut);
         }
 
         /// @brief Follow the finger: it lights the button below it, scrolls its list, or moves a slider.
         /// @return True while the finger does something of its own, so that no tap follows.
         bool TrackTouch(const LayoutTouch *touches, int count)
         {
-            const LayoutTouch *t = NULL;
-            for (int i = 0; touches && i < count; i++) {
-                if (touches[i].phase == kLayoutTouchDown && !s_touching) {
-                    s_finger = touches[i].fingerId;
-                    s_downX = touches[i].x;
-                    s_downY = touches[i].y;
-                    s_dragNav = s_downX < s.content->x;
-                    s_downScroll = s_dragNav ? s_navScroll : s_scroll;
-                    s_dragging = false;
-                    s_motion.frames = s_navMotion.frames = 0; /* a finger stops a moving list */
-                    s_sampleCount = 0;
-                    s_touched = ButtonAt(s_downX, s_downY);
-                    s_touching = true;
-                    s_touchFrame = 0;
-                }
-                if (s_touching && touches[i].fingerId == s_finger) {
-                    t = &touches[i];
+            if (const LayoutTouch *down = s_drag.Begin(touches, count, s_motion)) {
+                s_navMotion.frames = 0; /* a finger stops a moving list */
+                s_dragNav = down->x < s.content->x;
+                s_touched = ButtonAt(down->x, down->y);
+                s_touching = true;
+                s_touchFrame = 0;
+                if (s_touched.page >= 0) {
+                    Play(s_sheet.touchClip);
                 }
             }
             if (!s_touching) {
                 return false;
             }
             const bool slider = s_touched.row >= 0 && s_touched.page == s_page && RowAt(s_touched.row).type == RowSlider;
-            bool used = s_dragging;
-            if (t && slider) {
-                MoveTo(s_page, s_touched.row);
-                SlideTo(s_focus, t->x);
-                used = true;
-            } else if (t && (s_dragging || fabsf(t->y - s_downY) > kDragStart)) {
-                Place places[kMaxRows];
-                const float to = s_downScroll + s_downY - t->y;
-                if (s_dragNav) {
-                    s_navScroll = Clamp(to, MaxNavScroll());
-                } else {
-                    s_scroll = Clamp(to, MaxScroll(Measure(s_page, places)));
+            if (slider) {
+                for (int i = 0; touches && i < count; i++) {
+                    if (touches[i].fingerId == s_drag.finger) {
+                        MoveTo(s_page, s_touched.row);
+                        SlideTo(s_focus, touches[i].x);
+                    }
                 }
-                s_dragging = used = true;
-                s_touched = kNoButton;
             }
-            if (t) {
-                s_samples[s_sampleCount++ % kTouchSamples] = t->y;
-            }
-            if (!t || t->phase == kLayoutTouchUp) {
-                if (s_dragging) {
-                    Fling();
+            Place places[kMaxRows];
+            const bool lifted = s_drag.Follow(touches, count, s_dragNav ? s_navScroll : s_scroll,
+                                              s_dragNav ? s_navMotion : s_motion,
+                                              s_dragNav ? MaxNavScroll() : MaxScroll(Measure(s_page, places)), !slider);
+            if (s_drag.dragged) {
+                if (s_touched.page >= 0) {
+                    Play(Cue().untouch);
                 }
+                s_touched = kNoButton; /* a drag lets go of the button */
+            }
+            if (lifted) {
                 s_touching = false;
                 s_touchFrame = 0;
             }
-            return used;
+            return slider || s_drag.dragged;
         }
 
         void Tap(float x, float y)
@@ -1779,9 +1961,7 @@ namespace S2Settings {
             const Button button = ButtonAt(x, y);
             if (button.page >= 0) {
                 MoveTo(button.page, button.row, kTouch);
-                if (button.row < 0) {
-                    Play(s_sheet.touchClip);
-                } else if (RowAt(button.row).type != RowSlider) {
+                if (button.row >= 0 && RowAt(button.row).type != RowSlider) {
                     Decide();
                 }
                 return;
@@ -1803,9 +1983,9 @@ namespace S2Settings {
             s_decideFrame++;
             s_touchFrame++;
             s_limitFrame++;
-            s_popupFrame++;
             s_faderFrame++;
             s_docFrame++;
+            s_subFrame++;
             if (s_doc == DocOut && (float)s_docFrame >= LastFrame(s.page.out) + LastFrame(s.page.in)) {
                 s_doc = DocNone;
                 S2Document::Close();
@@ -1817,9 +1997,7 @@ namespace S2Settings {
                 state.frame++;
                 state.showFrame++;
             }
-            if (s_popup == PopupClosing && !Running(s.popupFade.out, s_popupFrame)) {
-                s_popup = PopupClosed;
-            }
+            S2Popup::Tick();
             if (s_phase == PhaseOpen && ++s_stateAge >= kRefresh) {
                 s_stateAge = 0;
                 ReadRows();
@@ -1832,9 +2010,12 @@ namespace S2Settings {
     {
         FreePages();
         memset(&s, 0, sizeof(s));
+        s_parent = -1;
         s_phase = PhaseClosed;
         s_prepared = false;
-        return S2Kit::Load(s_sheet, packDir, "settings", ReadScreen);
+        S2DataMng::SetPack(packDir);
+        S2Calibrate::Load(packDir);
+        return S2Kit::Load(s_sheet, packDir, "settings", ReadScreen) && S2Kit::ReadLayout(packDir, "common", ReadShared);
     }
 
     void Unload(const MenuHostApi *host)
@@ -1851,17 +2032,27 @@ namespace S2Settings {
             return false;
         }
         s_host = host;
+        if (s_parent >= 0) { /* it was closed on a sub-page */
+            PlaceContent(s_contentX, s_contentW);
+            s_parent = -1;
+        }
+        s_subFrame = 1000;
         s_page = 0;
         s_focus = -1;
+        s_sliding = false;
         s_frame = 0;
         s_cursorFrame = s_pageFrame = 0;
         s_oldPage = -1;
         s_decided = s_touched = kNoButton;
-        s_touching = s_dragging = s_acting = false;
+        s_touching = s_acting = false;
+        s_drag.Reset();
         s_fader = FaderIdle;
-        s_popup = PopupClosed;
+        S2Popup::Reset();
+        S2Popup::SetSounds(s.contentSounds.cursor[0], s_sheet.limitClip);
         s_pending = -1;
+        s_storageRead = false;
         s_scroll = s_navScroll = 0.0f;
+        s_glide.Stop();
         s_motion = s_navMotion = {};
         s_limitX = s_limitY = 0;
         s_doc = DocNone;
@@ -1881,9 +2072,10 @@ namespace S2Settings {
             l.button = kNoButton;
         }
         ReadPage();
-        S2Document::SetStyle({ &s.cursor, &s.base, &s.toggle, &s.touch, &s.decide, &s.limitX, &s.limitY, s.scrollMargin,
+        S2Document::SetStyle({ &s.cursor, &s.base, &s.toggle, &s.touch, &s.decide, &s.limitX, &s.limitY,
                                s.contentSounds.cursor[0], s.contentSounds.cursor[1], s.contentSounds.decide,
-                               s.toggleClip, s.radioClip, s.cancelClip , &s.popupFade});
+                               s.cancelClip, &s.meterWait,
+                               &s.listIn, &s.contentIn});
         s_repeat.Reset();
         s_phase = PhaseOpen;
         return true;
@@ -1926,6 +2118,8 @@ namespace S2Settings {
             return;
         }
         S2Bluetooth::Tick(host);
+        S2Calibrate::Tick(host);
+        Begin(s_sheet, host); /* a dialog it opened draws from a sheet of its own */
         if (S2Bluetooth::TakeChanged()) {
             ReadRows();
         }
@@ -1935,7 +2129,8 @@ namespace S2Settings {
             const Element &e = s.elements[i];
             const bool menu = e.kind == KindNav || e.kind == KindContent || e.kind == KindDelimiter;
             SetGroup(FadeOf(e) * (menu ? MenuShown() : 1.0f));
-            if (!menu || MenuShown() > 0.0f) {
+            const bool categories = e.kind == KindNav || e.kind == KindDelimiter;
+            if ((!menu || MenuShown() > 0.0f) && !(categories && s_parent >= 0)) {
                 DrawElement(e);
             }
             /* In the content's place, so that the header and footer cover what scrolls past them. */
@@ -1947,7 +2142,7 @@ namespace S2Settings {
             }
         }
         SetGroup(1.0f);
-        DrawPopup(*s.popup);
+        S2Popup::Draw();
         if (s_doc != DocNone) {
             const int *c = s.content->colors;
             S2Document::DrawOver({ Col(c[0]), Col(c[1]), Col(c[2]), Col(c[5]), Col(c[3]), Col(c[4]), Col(s.toggleOff) });
@@ -1966,6 +2161,7 @@ namespace S2Settings {
     void Input(const MenuHostApi *host, unsigned long long down, unsigned long long held,
                const LayoutTouch *touches, int touchCount)
     {
+        SettleSlider(held, touchCount);
         s_host = host;
         if (s_phase != PhaseOpen || !Begin(s_sheet, host)) {
             return;
@@ -1977,18 +2173,24 @@ namespace S2Settings {
         s_repeat.Poll(moves, held, HidNpadButton_AnyUp | HidNpadButton_AnyDown | HidNpadButton_AnyLeft | HidNpadButton_AnyRight,
                       repeat);
         if (s_doc != DocNone) {
-            float tx = 0.0f, ty = 0.0f;
-            const bool tapped = host->takeTap(&tx, &ty) != 0;
             if (s_doc != DocIn) {
+                host->takeTap(NULL, NULL);
+                return;
+            }
+            /* Deleting has its dialogs to itself. */
+            if (S2DataMng::Working()) {
+                S2DataMng::Work(host, down, touches, touchCount);
                 return;
             }
             if (S2Dialog::IsActive()) {
                 const char *button = S2Dialog::Input(host, down, touches, touchCount);
-                if (button) {
+                if (button && !S2Document::Answer(host, button)) {
                     Pressed(button);
                 }
                 return;
             }
+            float tx = 0.0f, ty = 0.0f;
+            const bool tapped = host->takeTap(&tx, &ty) != 0;
             StepFader();
             if (s_fader != FaderIdle) {
                 return;
@@ -1997,7 +2199,17 @@ namespace S2Settings {
                 && tx < s_searchRight) {
                 down |= S2Network::Searches() || S2Network::ViewsPassword() ? HidNpadButton_Y : HidNpadButton_X;
             }
-            const bool back = tapped && s.hints && fabsf(ty - s.hints->y) <= 44.0f && tx >= s_backLeft && tx <= s.hints->x + 40.0f;
+            const bool back = tapped && s.hints && fabsf(ty - s.hints->y) <= 44.0f && tx >= s_backLeft && tx < s_okLeft;
+            for (int i = 0; tapped && s.hints && i < s_keyCount; i++) {
+                if (fabsf(ty - s.hints->y) <= 44.0f && tx >= s_keys[i].left && tx < s_keys[i].right) {
+                    down |= s_keys[i].button;
+                }
+            }
+            /* OK, where the page has one: the rightmost, but for a search hint. */
+            if (tapped && S2Document::Takes() && s.hints && fabsf(ty - s.hints->y) <= 44.0f && tx >= s_okLeft
+                && tx <= s.hints->x + 40.0f && !(S2Document::Searches() && tx >= s_searchLeft && tx < s_searchRight)) {
+                down |= HidNpadButton_A;
+            }
             if ((down & HidNpadButton_B) || back) {
                 Play(s.cancelClip);
                 if (!S2Document::Back()) {
@@ -2009,14 +2221,15 @@ namespace S2Settings {
             }
             return;
         }
-        if (s_popup != PopupClosed) {
-            if (s_popup == PopupOpen) {
-                PopupInput(down, moves, touches, touchCount);
+        if (S2Popup::Busy(S2Popup::OwnerSettings)) {
+            float px = 0.0f, py = 0.0f;
+            const bool tap = host->takeTap(&px, &py) != 0;
+            const int choice = S2Popup::Input(down, moves, tap, px, py);
+            if (choice >= 0) {
+                Choose(choice);
             }
             return;
         }
-        float x = 0.0f, y = 0.0f;
-        const bool tapped = host->takeTap(&x, &y) != 0;
         if (S2Dialog::IsActive()) {
             const char *button = S2Dialog::Input(host, down, touches, touchCount);
             if (button) {
@@ -2024,6 +2237,8 @@ namespace S2Settings {
             }
             return;
         }
+        float x = 0.0f, y = 0.0f;
+        const bool tapped = host->takeTap(&x, &y) != 0;
         StepFader();
         if (s_fader != FaderIdle) {
             return;
@@ -2038,6 +2253,9 @@ namespace S2Settings {
             return;
         }
         const bool dragged = TrackTouch(touches, touchCount);
+        if (touchCount > 0 || tapped) {
+            s_glide.Stop();
+        }
         if (tapped) {
             if (!dragged) {
                 Tap(x, y);
@@ -2053,24 +2271,56 @@ namespace S2Settings {
             return;
         }
         const bool slider = s_focus >= 0 && RowAt(s_focus).type == RowSlider;
-        if (moves & HidNpadButton_AnyUp) {
+        /* A held direction glides over the page; see S2List. */
+        Place places[kMaxRows];
+        const float max = MaxScroll(Measure(s_page, places));
+        int moved = -1, limit = 0;
+        const bool glides = s_glide.Run(
+            s_focus, down, held, moves, s_scroll, s_motion, s.content->h, max,
+            [](int from, int dir) { return RowStep(from, dir); },
+            [&places](int i) { return S2List::Span{ places[i].y, places[i].h }; }, moved, limit);
+        if (moved >= 0) {
+            Leave();
+            s_cursorFrame = 0;
+            s_limitX = s_limitY = 0;
+            s_focus = moved;
+            Play(RowCue(s_focus, true));
+        } else if (limit != 0) {
+            Limit(0, limit);
+            Play(s_sheet.limitClip);
+        }
+        if (glides) {
+        } else if (moves & HidNpadButton_AnyUp) {
             Move(-1, !(down & HidNpadButton_AnyUp));
         } else if (moves & HidNpadButton_AnyDown) {
             Move(1, !(down & HidNpadButton_AnyDown));
         } else if (slider && (moves & (HidNpadButton_AnyLeft | HidNpadButton_AnyRight))) {
             Slide(s_focus, moves & HidNpadButton_AnyLeft ? -1 : 1,
                   !(down & (HidNpadButton_AnyLeft | HidNpadButton_AnyRight)));
+        } else if (s_focus >= 0 && RowAt(s_focus).type == RowUser && (moves & HidNpadButton_AnyRight)) {
+            const int user = RowAt(s_focus).value;
+            if (user % kUsersPerLine < kUsersPerLine - 1 && user + 1 < s_host->avatarCount()) {
+                MoveTo(s_page, s_focus + 1);
+                Play(RowCue(s_focus, !(down & HidNpadButton_AnyRight)));
+            } else if (down & HidNpadButton_AnyRight) {
+                Limit(1, 0);
+                Play(s_sheet.limitClip);
+            }
+        } else if (s_focus >= 0 && RowAt(s_focus).type == RowUser && RowAt(s_focus).value % kUsersPerLine != 0
+                   && (moves & HidNpadButton_AnyLeft)) {
+            MoveTo(s_page, s_focus - 1);
+            Play(RowCue(s_focus, !(down & HidNpadButton_AnyLeft)));
         } else if (down & HidNpadButton_AnyRight) {
             const int first = s_focus < 0 ? NextRow(-1, 1) : -1;
             if (first >= 0) {
                 MoveTo(s_page, first);
-                Play(s.contentSounds.cursor[0]);
+                Play(RowCue(s_focus, false));
             } else {
                 Limit(1, 0);
                 Play(s_sheet.limitClip);
             }
         } else if (down & HidNpadButton_AnyLeft) {
-            if (s_focus >= 0) {
+            if (s_focus >= 0 && s_parent < 0) {
                 MoveTo(s_page, -1);
                 Play(s.navSounds.cursor[0]);
             } else {

@@ -34,7 +34,10 @@ namespace Sfx {
     /// @brief Play a clip by its data-driven id.
     /// @param name Clip id from sfx.json (for example "Cmn_Btn_Decide").
     /// @param pitch Playback rate multiplier, clamped 0.25-4.0.
-    void PlayByName(const char *name, float pitch = 1.0f);
+    void PlayByName(const char *name, float pitch = 1.0f, float pan = 0.0f);
+
+    /// @brief Fade out a playing clip over this many menu frames and end it.
+    void Stop(const char *name, int fadeFrames);
 
     /// @brief Play the sound the S2 link table ties to a UI element's event.
     /// @param element UI element name (for example "LHomeBtnAppletCtrl").

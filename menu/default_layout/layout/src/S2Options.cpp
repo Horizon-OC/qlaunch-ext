@@ -643,6 +643,9 @@ namespace S2Options {
         /// @brief Opacity of a part that comes with the cursor and fades where the cursor left.
         float CursorPart(const InOut &c, Button button)
         {
+            if (CursorHidden()) {
+                return 0.0f;
+            }
             if (s_phase == PhaseOpen && !s_covered && Same(button, Current())) {
                 return Clamp01(Eval(c.in, (float)s_cursorFrame, 1.0f));
             }
@@ -666,7 +669,7 @@ namespace S2Options {
         }
 
         /// @brief Highlight and cursor line above a button (LCmnBtnPartsOverlay, LCmnBtnPartsCursor).
-        void DrawCursor(const Box &b, Button button, Rgb overlay)
+        void DrawCursor(const Box &b, Button button)
         {
             float light = Same(button, s_decided) ? Clamp01(Eval(s.decide, (float)s_decideFrame, 0.0f)) : 0.0f;
             if (Same(button, s_touched)) {
@@ -676,7 +679,10 @@ namespace S2Options {
             }
             if (light > 0.0f) {
                 SetOpacity(s_group * light);
-                Nine("btn_base", b.x, b.y, b.w, b.h, overlay);
+                Nine("btn_base", b.x, b.y, b.w, b.h, Highlight());
+            }
+            if (Same(button, Current())) {
+                Aim((float)b.x + (float)b.w * 0.5f);
             }
             const float opacity = CursorPart(s.cursor, button);
             if (opacity > 0.0f) {
@@ -759,7 +765,7 @@ namespace S2Options {
                 }
             }
             for (int i = 0; i < s.pageCount; i++) {
-                DrawCursor(NavBox(i), { i, -1 }, Col(e.colors[0]));
+                DrawCursor(NavBox(i), { i, -1 });
             }
         }
 
@@ -827,7 +833,7 @@ namespace S2Options {
             for (int i = 0; i < page.itemCount; i++) {
                 if (buttons & (1u << i)) {
                     SetGroup(FollowsInstalled(page.items[i]) ? group * SwapFade() : group);
-                    DrawCursor(boxes[i], { pageIndex, i }, Col(e.colors[0]));
+                    DrawCursor(boxes[i], { pageIndex, i });
                 }
             }
             SetGroup(group);
@@ -855,9 +861,10 @@ namespace S2Options {
         void DrawHints(const Element &e)
         {
             float right = e.x;
-            Hint(right, e.y, "\xEE\x83\xA0", s.okText, Col(e.colors[0]));
+            const bool live = !S2Dialog::IsOpen();
+            Hint(right, e.y, "\xEE\x83\xA0", s.okText, Col(e.colors[0]), live);
             s_okLeft = right + 22.0f; /* halfway between the hints */
-            Hint(right, e.y, "\xEE\x83\xA1", s.backText, Col(e.colors[0]));
+            Hint(right, e.y, "\xEE\x83\xA1", s.backText, Col(e.colors[0]), live);
             s_backLeft = right + 22.0f;
         }
 
@@ -1141,6 +1148,7 @@ namespace S2Options {
                         s_touching = true;
                         s_touchFrame = 0;
                         s_finger = touches[i].fingerId;
+                        Play(s_sheet.touchClip);
                     }
                 }
                 if (s_touching && touches[i].fingerId == s_finger) {
@@ -1148,6 +1156,9 @@ namespace S2Options {
                 }
             }
             if (s_touching && (!t || t->phase == kLayoutTouchUp || !Same(ButtonAt(row, t->x, t->y), s_touched))) {
+                if (t && t->phase != kLayoutTouchUp) {
+                    Play(Cue().untouch);
+                }
                 s_touching = false;
                 s_touchFrame = 0;
             }
@@ -1160,8 +1171,6 @@ namespace S2Options {
                 MoveTo(button.page, button.item);
                 if (button.item >= 0) {
                     Decide(row);
-                } else {
-                    Play(s_sheet.touchClip);
                 }
                 return;
             }

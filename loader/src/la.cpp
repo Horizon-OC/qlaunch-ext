@@ -218,6 +218,58 @@ Result OpenControllers()
                  &priv, sizeof(priv), &pub, ControllerArgSize());
 }
 
+/* Stock's button mapping screen is part of the controller applet. The arguments are the ones
+   hidLaShowControllerKeyRemappingForSystem sends; that call would block this loop. */
+Result OpenButtonMapping()
+{
+    if (hosversionBefore(11, 0, 0))
+        return MAKERESULT(Module_Libnx, LibnxError_IncompatSysVer);
+    HidLaControllerSupportArgPrivate priv{};
+    priv.private_size = sizeof(priv);
+    priv.arg_size = ControllerArgSize();
+    priv.flag1 = 1;
+    priv.mode = HidLaControllerSupportMode_ShowControllerKeyRemappingForSystem;
+    priv.controller_support_caller = HidLaControllerSupportCaller_System;
+    if (R_FAILED(hidGetSupportedNpadStyleSet(&priv.npad_style_set)))
+        priv.npad_style_set = 0;
+    HidNpadJoyHoldType hold = HidNpadJoyHoldType_Horizontal;
+    if (R_SUCCEEDED(hidGetNpadJoyHoldType(&hold)))
+        priv.npad_joy_hold_type = hold;
+    else
+        priv.npad_joy_hold_type = HidNpadJoyHoldType_Horizontal;
+    HidLaControllerKeyRemappingArg arg;
+    hidLaCreateControllerKeyRemappingArg(&arg);
+    logging::LogLine("[la] opening button mapping");
+    return Start(AppletId_LibraryAppletController, (s32)ControllerVersion(),
+                 &priv, sizeof(priv), &arg, sizeof(arg));
+}
+
+/* The arguments are the ones hidLaShowControllerFirmwareUpdate sends, without blocking. */
+Result OpenControllerUpdate()
+{
+    if (hosversionBefore(11, 0, 0))
+        return MAKERESULT(Module_Libnx, LibnxError_IncompatSysVer);
+    HidLaControllerSupportArgPrivate priv{};
+    priv.private_size = sizeof(priv);
+    priv.arg_size = sizeof(HidLaControllerFirmwareUpdateArg);
+    priv.flag1 = 1;
+    priv.mode = HidLaControllerSupportMode_ShowControllerFirmwareUpdate;
+    priv.controller_support_caller = HidLaControllerSupportCaller_System;
+    if (R_FAILED(hidGetSupportedNpadStyleSet(&priv.npad_style_set)))
+        priv.npad_style_set = 0;
+    HidNpadJoyHoldType hold = HidNpadJoyHoldType_Horizontal;
+    if (R_SUCCEEDED(hidGetNpadJoyHoldType(&hold)))
+        priv.npad_joy_hold_type = hold;
+    else
+        priv.npad_joy_hold_type = HidNpadJoyHoldType_Horizontal;
+    HidLaControllerFirmwareUpdateArg arg;
+    hidLaCreateControllerFirmwareUpdateArg(&arg);
+    arg.enable_force_update = 0;
+    logging::LogLine("[la] opening controller update");
+    return Start(AppletId_LibraryAppletController, (s32)ControllerVersion(),
+                 &priv, sizeof(priv), &arg, sizeof(arg));
+}
+
 Result OpenMiiEdit()
 {
     /* TODO: Reimplement mii editor */
@@ -253,7 +305,8 @@ Result OpenMyPage(int userIndex)
 
 Result OpenHomeApplet(HomeApplet which)
 {
-    if (which >= HomeApplet::MyPage)
+    /* The profile pages are a range; the entries after it are not users. */
+    if (which >= HomeApplet::MyPage && which < HomeApplet::ButtonMapping)
         return OpenMyPage((int)which - (int)HomeApplet::MyPage);
 
     switch (which) {
@@ -261,6 +314,10 @@ Result OpenHomeApplet(HomeApplet which)
         return OpenAlbum();
     case HomeApplet::Controllers:
         return OpenControllers();
+    case HomeApplet::ButtonMapping:
+        return OpenButtonMapping();
+    case HomeApplet::ControllerUpdate:
+        return OpenControllerUpdate();
     case HomeApplet::MiiEdit:
         return OpenMiiEdit();
     default:

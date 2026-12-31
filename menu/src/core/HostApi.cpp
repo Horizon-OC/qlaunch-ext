@@ -47,6 +47,11 @@ namespace HostApi {
             Gfx::PushQuad(positionX, positionY, width, height, red, green, blue, alpha);
         }
 
+        void GfxTurnIconThunk(unsigned quad, float degrees, float pivotX, float pivotY)
+        {
+            Gfx::TurnIcon(quad, degrees, pivotX, pivotY);
+        }
+
         int GfxTexAllocThunk(void)
         {
             return Gfx::TexAlloc();
@@ -112,7 +117,7 @@ namespace HostApi {
 
         int ThemeIsDarkThunk(void)
         {
-            return Theme::IsDark() ? 1 : 0;
+            return (int)Theme::Current(); /* 0 light, 1 dark, 2 black */
         }
 
         int IconsHudSlotThunk(int hudId)
@@ -159,6 +164,18 @@ namespace HostApi {
         {
             Sfx::PlayByName(clipName);
         }
+
+        void SfxPlayAtThunk(const char *clipName, float pan)
+        {
+            Sfx::PlayByName(clipName, 1.0f, pan);
+        }
+
+        void SfxStopThunk(const char *clipName, int fadeFrames)
+        {
+            Sfx::Stop(clipName, fadeFrames);
+        }
+
+        int CalibrateThunk(int op, int pad, int arg, int out[2]) { return qext_calibrate(op, pad, arg, out); }
 
         int SfxPlayLinkThunk(const char *element, const char *event, float pitch)
         {
@@ -475,7 +492,14 @@ namespace HostApi {
             qext_user_create();
             Avatars::Refresh();
         }
-        int SettingGetThunk(const char *key, int *out) { return qext_setting_get(key, out); }
+        int SettingGetThunk(const char *key, int *out)
+        {
+            const int ok = qext_setting_get(key, out);
+            if (ok && strcmp(key, "theme") == 0 && *out == Theme::Dark && Theme::BlackChosen()) {
+                *out = Theme::Black;
+            }
+            return ok;
+        }
         /// @brief Reread light or dark after a write, so the screen follows at once.
         void FollowTheme()
         {
@@ -485,11 +509,19 @@ namespace HostApi {
         }
         int SettingSetThunk(const char *key, int value)
         {
-            const int ok = qext_setting_set(key, value);
+            const bool theme = strcmp(key, "theme") == 0;
+            const int ok = qext_setting_set(key, theme ? value != Theme::Light : value);
+            if (ok && theme) {
+                Theme::ChooseBlack(value == Theme::Black);
+            }
             FollowTheme();
             return ok;
         }
         int SettingTextThunk(const char *key, char *out, unsigned cap) { return qext_setting_text(key, out, cap); }
+        int TitleIconByIdThunk(unsigned long long titleId, void *outputBuffer, unsigned bufferCapacity)
+        {
+            return qext_title_icon_by_id(titleId, outputBuffer, bufferCapacity);
+        }
         int SettingSetTextThunk(const char *key, const char *value) { return qext_setting_set_text(key, value); }
         int PlayerCountThunk(void) { return Avatars::PlayerCount(); }
         int PlayerSlotThunk(int playerIndex) { return Avatars::PlayerSlot(playerIndex); }
@@ -754,6 +786,11 @@ namespace HostApi {
             SettingTextThunk,
             SettingSetTextThunk,
             FontDrawClippedThunk,
+            TitleIconByIdThunk,
+            SfxPlayAtThunk,
+            SfxStopThunk,
+            CalibrateThunk,
+            GfxTurnIconThunk,
         };
 
     } // namespace

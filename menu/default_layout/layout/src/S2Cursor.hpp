@@ -64,6 +64,9 @@ struct S2Cursor {
     /// @brief How much of a part of the cursor a button has: growing where it is, going where it was.
     float Part(const S2Kit::InOut &c, int id, int focused) const
     {
+        if (S2Kit::CursorHidden()) {
+            return 0.0f;
+        }
         if (id == focused) {
             return S2Kit::Clamp01(S2Kit::Eval(c.in, (float)frame, 1.0f));
         }
@@ -87,7 +90,7 @@ struct S2Cursor {
     }
 
     /// @brief What lies over them: the highlight of a press or a touch, and the cursor.
-    void Over(const S2Document::Style &style, const S2Kit::Box &b, int id, int focused, S2Kit::Rgb overlay,
+    void Over(const S2Document::Style &style, const S2Kit::Box &b, int id, int focused,
               float opacity, bool touching) const
     {
         using namespace S2Kit;
@@ -96,9 +99,12 @@ struct S2Cursor {
             const float touch = Clamp01(Eval(touching ? style.touch->in : style.touch->out, (float)touchFrame, 0.0f));
             light = light > touch ? light : touch;
         }
+        if (id == focused) {
+            Aim((float)b.x + (float)b.w * 0.5f);
+        }
         if (light > 0.0f) {
             SetOpacity(opacity * light);
-            Nine("btn_base", b.x, b.y, b.w, b.h, overlay);
+            Nine("btn_base", b.x, b.y, b.w, b.h, Highlight());
         }
         const float part = Part(*style.cursor, id, focused);
         if (part > 0.0f) {

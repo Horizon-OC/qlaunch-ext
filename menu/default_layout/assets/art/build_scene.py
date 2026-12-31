@@ -94,15 +94,20 @@ class Atlas:
         # Each image goes where it ends up highest; art beside a tall sprite keeps the picture (and the
         # memory the menu needs for it) small.
         top = [0] * self.width      # first free row of every column
+        seen = {}                   # identical pictures share one place
         for i in order:
+            key = (ims[i].size, ims[i].tobytes())
+            if key in seen:
+                pos[i] = seen[key]
+                continue
             w, h = ims[i].width + 1, ims[i].height + 1
             starts = [x for x in range(self.width - w + 1) if x == 0 or top[x] != top[x - 1]]
             y, x = min((max(top[x:x + w]), x) for x in starts)
-            pos[i] = (x, y)
+            pos[i] = seen[key] = (x, y)
             top[x:x + w] = [y + h] * w
         height = (max(top) - 1 + 7) & ~7
-        if height > 1024:
-            sys.exit('%s: the picture is %d high, the menu takes 1024' % (path, height))
+        if height > 1536:    # S2Kit: LoadImage
+            sys.exit('%s: the picture is %d high, the menu takes 1536' % (path, height))
         sheet = Image.new('L', (self.width, height), 0)
         for im, p in zip(ims, pos):
             sheet.paste(im, p)
@@ -177,12 +182,18 @@ def nine_shapes(at, screen):
         rim = ImageChops.subtract(full(5, 0, r=6 * FB), full(5, 0, r=4 * FB, inset=2 * FB))
         at.sprite('chk_rim', reduce_ss(rim))
         return
+    if screen in ('home', 'users'):
+        # The footer hints under a finger; the pages' buttons have their own below.
+        nine('btn_base', 7, r=10 * FB)
     if screen == 'users':
-        # ActSelectPlayer: the picture is a circle of 180, LCmnBtnPartsCursor (margin 6) around the 210x282 card.
+        # ActSelectPlayer: the picture is a circle of 180, LCmnBtnPartsCursor around the picture,
+        # a ring of 204 that leaves a gap of 6.
         nine('pic_base', 60, r=60)
+        nine('lit_card', 64, r=64)
+        nine('lit_add', 30, r=30)
         shadow('pic_sh', 60, 9, 3.0, 1.5, 0.13)
-        line('sel_line', 16 * FB)
-        shadow('sel_line_sh', 16 * FB, 12, 5.0, 1.0, 0.06)
+        line('sel_line', 102 * FB)
+        shadow('sel_line_sh', 102 * FB, 12, 5.0, 1.0, 0.06)
         # LCmnBtnAdd: a round island of 84 with the cursor around it.
         nine('add_base', 28, r=42 * FB)
         line('add_line', 48 * FB)
@@ -198,6 +209,26 @@ def nine_shapes(at, screen):
         line('btn_line', 16 * FB)
         shadow('btn_line_sh', 16 * FB, 12, 5.0, 1.0, 0.06)
         nine('card', 11, r=16 * FB)
+        if screen == 'settings':
+            # CmnPopupMenu P_Base: radius 24, a rim of 1, and a shadow of blur 8 at 0.16, 2 down.
+            nine('pop', 17, r=24 * FB)
+            rim = ImageChops.subtract(full(17, 0, r=24 * FB), full(17, 0, r=23 * FB, inset=FB))
+            at.sprite('pop_rim', reduce_ss(rim))
+            shadow('pop_sh', 24 * FB, 8, 4.0, 2.0, 0.16)
+            # LSetKeyMeter: P_Base, a disc 210 across.
+            nine('disc', 70, r=105 * FB)
+        # P_MeterBase of the storage meters: an outline 2 wide, radius 4.
+        at.sprite('meter', reduce_ss(ImageChops.subtract(full(3, 0, r=4 * FB), full(3, 0, r=2 * FB, inset=2 * FB))))
+        if screen == 'settings':
+            # The bars themselves (LSetMeterDataMng, LCmnMeterDataMngSide): their materials round the corners all
+            # the way, on 16 high the ends are half circles. The fill is the inside of the 2 wide outline.
+            # Measured on a capture: the bar is 478 by 22, an outline 3 wide, 2 clear all round, then the
+            # fill. In framebuffer pixels on a bar 14 high: 2, 1 and 8.
+            at.sprite('bar_rim', reduce_ss(ImageChops.subtract(full(7, 0, r=7), full(7, 0, r=5, inset=2))))
+            nine('bar_fill', 4, r=4)
+            # LCmnBtnPartsBaseFillAccent, the Move button of DtmMoveApp: btn_base's radius of 10, and a shadow
+            # of blur 12, 2 down.
+            shadow('fill_sh', 10 * FB, 10, 6.0, 2.0, 0.16)
         return
     nine('tile', 17, r=16)
     nine('tile_in', 17, r=(TILE_R - 5) * FB, inset=5 * FB)
@@ -208,6 +239,8 @@ def nine_shapes(at, screen):
     shadow('tile_line_sh', 24, 12, 5.0, 1.0, 0.06)
     # Applet button: LCmnBtnPartsBasePlane 114 and LCmnBtnPartsCursor (margin 0).
     nine('applet_base', 38, r=38)
+    nine('lit_applet', 40, r=40)
+    nine('lit_tile', 17, r=23 * FB)
     line('applet_line', 42)
     shadow('applet_line_sh', 42, 12, 5.0, 1.0, 0.06)
     # My Page button: LCmnBtnPartsBaseFill 90 and LCmnBtnPartsCursor (margin 0).
@@ -403,9 +436,26 @@ def users_sprites(at, tex, layout):
 
 def options_sprites(at, tex, layout):
     for e in of_type(layout, 'navDelimiter'):
-        x, y, w, h = e['x'], e['y'], e['w'], e['h']
-        grad = channels(tex, 'NavDelimiterLineGrd_A')[0]
-        placed(at, 'nav_line', (x, y, x + w, y + h), tex_paint(grad, x + w / 2, y + h / 2, w, h), origin_of(e))
+        x, y, w, h, ramp = e['x'], e['y'], e['w'], e['h'], e.get('ramp')
+        if ramp is None:
+            grad = channels(tex, 'NavDelimiterLineGrd_A')[0]
+            placed(at, 'nav_line', (x, y, x + w, y + h), tex_paint(grad, x + w / 2, y + h / 2, w, h), origin_of(e))
+            continue
+        # One framebuffer column holding stock's one design unit, faded in and out at both ends.
+
+        def level(d):
+            for (d0, a0), (d1, a1) in zip(ramp, ramp[1:]):
+                if d <= d1:
+                    return a0 + (a1 - a0) * max(0.0, d - d0) / (d1 - d0)
+            return ramp[-1][1]
+
+        top, bottom = math.floor(y * FB), math.ceil((y + h) * FB)
+        line = Image.new('L', (1, bottom - top), 0)
+        for row in range(top, bottom):
+            at_y = (row + 0.5) / FB
+            line.putpixel((0, row - top), int(round(255 * FB * level(min(at_y - y, y + h - at_y)))))
+        ox, oy = origin_of(e)
+        at.sprite('nav_line', line, math.floor((x + 0.5) * FB) - ox, top - oy)
     for e in of_type(layout, 'titleHeader'):
         size = e['iconSize']
         cx, cy = e['x'] + size / 2, e['y'] + size / 2
@@ -413,8 +463,65 @@ def options_sprites(at, tex, layout):
                origin_of(e))
 
 
+def move_pictures(tex, out):
+    """IconDataMoveTo{Sd,Nand} of DtmMoveApp, each a picture of its own: the settings atlas has no room for them.
+    The coverage is in green; the menu tints them."""
+    for name, texture in (('move_sd', 'IconDataMoveToSd'), ('move_sd_arw', 'IconDataMoveToSdArw'),
+                          ('move_nand', 'IconDataMoveToNand'), ('move_nand_arw', 'IconDataMoveToNandArw')):
+        mask = Image.open(os.path.join(tex, texture + '.png')).convert('RGBA').getchannel('G')
+        mask = mask.resize((int(round(154 * FB)), int(round(106 * FB))), Image.LANCZOS)
+        im = Image.new('RGBA', mask.size, (255, 255, 255, 0))
+        im.putalpha(mask)
+        im.save(os.path.join(out, name + '.png'), optimize=True)
+    # P_Arw, 80 across: Icon128ArwFill_A points up and its coverage is in red. "TypeArrow" turns it over.
+    mask = Image.open(os.path.join(tex, 'Icon128ArwFill_A.png')).convert('RGBA').getchannel('R')
+    mask = mask.resize((int(round(80 * FB)),) * 2, Image.LANCZOS)
+    for name, turned in (('move_up', mask), ('move_down', mask.rotate(180))):
+        im = Image.new('RGBA', mask.size, (255, 255, 255, 0))
+        im.putalpha(turned)
+        im.save(os.path.join(out, name + '.png'), optimize=True)
+
+
+def illustration(path, out, name):
+    """A stock explanation render: red is its shading, between stock's IllustToBlack and IllustToRed2, and
+    blue its outline, which the menu tints (IllustToBlue2 differs with the theme)."""
+    im = Image.open(path).convert('RGBA')
+    im = im.resize((int(round(im.width * FB)), int(round(im.height * FB))), Image.LANCZOS)
+    red, _, blue, alpha = im.split()
+    shade = red.point(lambda v: 0x05 + (0xfd - 0x05) * v // 255)
+    Image.merge('RGBA', (shade, shade, shade, alpha)).save(os.path.join(out, name + '.png'), optimize=True)
+    edge = Image.new('RGBA', im.size, (255, 255, 255, 0))
+    edge.putalpha(ImageChops.multiply(alpha, blue))
+    edge.save(os.path.join(out, name + '_edge.png'), optimize=True)
+
+
+def calibration_pictures(tex, out):
+    """The pictures of the calibration screens (assets/art/textures/Cal_*: coverage in grey, from stock's
+    textures), each a file of its own that the menu tints."""
+    for name in sorted(os.listdir(tex)):
+        if name.startswith('Illust_'):
+            illustration(os.path.join(tex, name), out, name[:-4].lower())
+        if not name.startswith('Cal_'):
+            continue
+        mask = Image.open(os.path.join(tex, name)).convert('L')
+        mask = mask.resize((int(round(mask.width * FB)), int(round(mask.height * FB))), Image.LANCZOS)
+        im = Image.new('RGBA', mask.size, (255, 255, 255, 0))
+        im.putalpha(mask)
+        im.save(os.path.join(out, name.lower()), optimize=True)
+
+
 def settings_sprites(at, tex, layout):
     options_sprites(at, tex, layout)    # the delimiter beside the categories
+    # The gear beside "System Settings", and the two storage symbols at the sizes stock shows them.
+    gear = channels(tex, 'Icon80Set_A')[0].resize((44 * SS, 44 * SS), Image.BICUBIC)
+    at.sprite('title_gear', reduce_ss(gear))
+    symbols = ImageFont.truetype(os.path.join(HERE, 'fonts', 'nintendo_private_ext.ttf'), 600,
+                                 layout_engine=ImageFont.Layout.BASIC)
+    for name, cp, w, h in (('ic_nand', 0xE202, 44, 21), ('ic_sd', 0xE203, 16, 25)):
+        big = Image.new('L', (1600, 1200))
+        ImageDraw.Draw(big).text((100, 900), chr(cp), font=symbols, fill=255, anchor='ls')
+        size = (int(round(w * FB)) * SS, int(round(h * FB)) * SS)
+        at.sprite(name, reduce_ss(big.crop(big.getbbox()).resize(size, Image.LANCZOS)))
     content, = of_type(layout, 'content')
 
     def round_sprite(name, size, paint=None):
@@ -676,6 +783,9 @@ def home_sprites(at, tex, layout):
 # --- glyphs ------------------------------------------------------------------
 FONT_BTN, FONT_PAD, FONT_HUD, FONT_PLAYING = 1, 2, 3, 4    # UI text of size N (design units) is font N
 FONT_NARROW = 200                                          # + the category it was baked for
+# Stock's font carries the registered mark as a small raised one; ours has it full height. In ems:
+# its size against the font's glyph, how far it is lifted, and the pen advance.
+RAISED = {0xAE: (0.585, 0.44, 0.54)}
 
 
 def add_font(at, index, path, em, chars, *, xscale=1.0, yfrac=0.0, phases=1, space=None):
@@ -683,12 +793,17 @@ def add_font(at, index, path, em, chars, *, xscale=1.0, yfrac=0.0, phases=1, spa
     font = ImageFont.truetype(path, size, layout_engine=ImageFont.Layout.BASIC)
     for cp in chars:
         ch = chr(cp)
-        adv = space * SD if cp == 0x20 and space else font.getlength(ch) * xscale
+        adv = space * SD if cp in (0x20, 0xA0) and space else font.getlength(ch) * xscale
+        draw_font, lift = font, 0
+        if cp in RAISED:
+            scale, up, step = RAISED[cp]
+            draw_font = ImageFont.truetype(path, int(round(size * scale)), layout_engine=ImageFont.Layout.BASIC)
+            lift, adv = int(round(size * up)), size * step
         wide = int(font.getlength(ch)) + 2 * size
         for phase in range(phases):
             shift = int(round(phase * SS / phases))
             hi = Image.new('L', (wide, 3 * size))
-            ImageDraw.Draw(hi).text((size // 2, 2 * size), ch, font=font, fill=255, anchor='ls')
+            ImageDraw.Draw(hi).text((size // 2, 2 * size - lift), ch, font=draw_font, fill=255, anchor='ls')
             box = hi.getbbox()
             if box is None:
                 at.glyphs.append((index, phase, cp, Image.new('L', (1, 1), 0), 0, 0, adv / SS))
@@ -790,8 +905,15 @@ def ui_texts(layout):
     return sizes
 
 
+# Characters fixed strings need at a size that is otherwise baked for values only known on the console.
+FIXED_CHARS = {}
+
+
 def settings_texts(layout):
-    title, nav, content, popup = (of_type(layout, k)[0] for k in ('screenTitle', 'nav', 'content', 'popup'))
+    title, nav, content = (of_type(layout, k)[0] for k in ('screenTitle', 'nav', 'content'))
+    # the one dropdown every screen opens
+    with open(os.path.join(HERE, '..', 'layouts', 'common.json'), encoding='utf-8') as f:
+        popup = json.load(f)['popup']
     sizes = {content['rowSize']: None}      # rows carry values that are only known on the console
 
     def add(size, text):
@@ -800,8 +922,10 @@ def settings_texts(layout):
 
     add(title['size'], title['text'])
     sizes[content['textSize']] = None       # also the size of read only values
+    # The status table's addresses and names; anything past ASCII in a name falls to the console's font.
+    add(content['infoSize'], ''.join(map(chr, range(0x20, 0x7F))))
     size_of = {'aside': content['asideSize'], 'text': content['textSize'], 'header': content['headerSize'],
-               'info': content['textSize']}
+               'info': content['infoSize'], 'infoHead': content['textSize']}
     for doc in content.get('documents', []):     # what they show is only known on the console
         add(title['size'], doc['title'])
         for key in ('size', 'labelSize', 'captionSize', 'valueSize'):
@@ -812,10 +936,36 @@ def settings_texts(layout):
         if doc.get('kind') in ('net', 'nettest'):    # names and addresses
             for size in (28, 32, 40, title['size']):
                 sizes[size] = None
+        if doc.get('kind') == 'calibration':
+            # each string at the size S2Calibrate draws it
+            for size, keys in ((25, ('checkText',)),
+                               (29, ('check', 'checkKey', 'circle', 'toward')),
+                               (32, ('tilt', 'turn', 'release', 'holdText', 'place', 'flat')),
+                               (28, ('holdKey',))):
+                for key in keys:
+                    add(size, doc.get(key, ''))
+            add(38, '\ue21d\ue21e')
+            add(92, doc.get('minusKey', '') + doc.get('plusKey', ''))
+            FIXED_CHARS.setdefault(25, set()).update(doc.get('checkText', '').replace('\n', ''))
+        if doc.get('kind') == 'disconnect':
+            for key in ('textSize', 'asideSize', 'countSize'):
+                sizes[doc[key]] = None
+            add(doc['holdSize'], doc['hold'])
+            add(doc['keySize'], '\ue0e2')
         if 'searchingText' in doc:
             add(29, doc['searchingText'])
             add(28, doc['selectText'])
             sizes[32] = None        # device names
+        if 'smallSize' in doc:      # the side meter's breakdown and "Not inserted"
+            add(doc['smallSize'], 'Software Update Data Downloadable Content Not inserted 0123456789.GMB')
+        for key, chars in (('totalSize', '0123456789.'), ('unitSize', 'GMB'), ('breakSize', '0123456789.- GMB'),
+                           ('legendSize', 'Software Data Save Data Album Data Other')):
+            if key in doc:
+                add(doc[key], chars)
+        if 'titleSize' in doc:      # a title's name in the header
+            sizes[doc['titleSize']] = None
+        if 'numberSize' in doc:     # a size and its unit, nothing else
+            add(doc['numberSize'], '0123456789. GMB')
         if 'digitSize' in doc:
             add(doc['digitSize'], '0123456789/:apm.')
     for entry in nav['items']:
@@ -833,7 +983,7 @@ def settings_texts(layout):
 
 def fonts(at, layout, tex, udsg, ext, private, hud):
     ascii_ = list(range(0x20, 0x7F))
-    more = list(range(0xA1, 0x180)) + [0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2026, 0x2122, 0x25C6]
+    more = list(range(0xA0, 0x180)) + [0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2026, 0x2122, 0x21D2, 0x25C6]
     # Drop codepoints the font does not have (they all render as the same .notdef box).
     probe = ImageFont.truetype(udsg, 64, layout_engine=ImageFont.Layout.BASIC)
     missing = bytes(probe.getmask('\uFDD0'))
@@ -841,14 +991,23 @@ def fonts(at, layout, tex, udsg, ext, private, hud):
     # Three phases: stock snaps pens to whole design units, which are thirds of a framebuffer pixel.
     # Stock takes the space from nintendo_private_ext, first in the DefaultFont chain: 0.25 em.
     icons = {ord(c) for c in json.dumps(layout, ensure_ascii=False) if '\ue000' <= c <= '\uf8ff'}
+    FIXED_CHARS.clear()
     texts = ui_texts(layout)
     special = {ord(c) for chars in texts.values() if chars for c in chars}
+    special -= {0xE0E2}  # X is drawn large on its own and also sits inside running text
+    # A large figure looks the same at any third of a pixel; one copy of it keeps the picture in bounds.
+    figures = {d['numberSize'] for c in of_type(layout, 'content') for d in c.get('documents', []) if 'numberSize' in d}
     for size, chars in sorted(texts.items()):
         used = ascii_ if chars is None else sorted(ord(c) for c in chars if ord(c) not in icons)
-        add_font(at, size, udsg, size, used, phases=3, space=size / 4)
+        add_font(at, size, udsg, size, used, phases=1 if size in figures or size >= 40 else 3, space=size / 4)
         if chars is None:
             add_font(at, size, udsg, size, more)
+            extra = FIXED_CHARS.get(size, set())
+            add_font(at, size, udsg, size, sorted(ord(c) for c in extra
+                                                 if ord(c) > 0x7F and ord(c) not in icons and ord(c) not in more), phases=3)
         add_symbols(at, size, ext, private, tex, sorted(icons - special if chars is None else icons & {ord(c) for c in chars}))
+        if chars is None:
+            add_symbols(at, size, ext, private, tex, sorted(icons & special & {ord(c) for c in FIXED_CHARS.get(size, ())}))
     buttons = {'options': 0xE0EF, 'ok': 0xE0E0, 'back': 0xE0E1, 'close': 0xE0E2, 'search': 0xE0E2, 'view': 0xE0E3}
     hints = {k for e in of_type(layout, 'hints') for k in e['text']}
     # The network list searches with Y where Bluetooth pairing uses X.
@@ -891,6 +1050,9 @@ def main(argv=None):
     for path in args.layout or sorted(p for p in layouts if not p.endswith('.sprites.json')):
         with open(path, encoding='utf-8') as f:
             layout = json.load(f)
+        # common.json holds what the screens share and draws nothing of its own
+        if layout.get('format') == 'qlaunch-common':
+            continue
         if layout.get('format') != 'qlaunch-layout' or layout.get('version') != 1:
             ap.error('not a version 1 qlaunch-layout: ' + path)
         screen = ('dialogs' if of_type(layout, 'dialog') else 'users' if of_type(layout, 'userSelect')
@@ -905,6 +1067,9 @@ def main(argv=None):
         fonts(at, layout, tex, os.path.join(menu_fonts, 'font.otf'), os.path.join(menu_fonts, 'switch_icons.ttf'),
               private, hud)
         height = at.write(os.path.join(args.out, layout['image']), os.path.join(args.out, layout['sprites']))
+        if screen == 'settings':
+            move_pictures(tex, args.out)
+            calibration_pictures(tex, args.out)
         print('%s %dx%d, %d sprites, %d glyphs' % (layout['image'], at.width, height, len(at.sprites), len(at.glyphs)))
     return 0
 

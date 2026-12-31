@@ -19,6 +19,8 @@
 #include "titles.hpp"
 #include "album.hpp"
 #include "arena.hpp"
+#include "datamng.hpp"
+#include "settings.hpp"
 
 extern "C" {
     /* Otherwise nothing will work*/
@@ -469,6 +471,12 @@ static bool g_vi = false;
 static bool g_layerLive = false;
 static bool g_winLive = false;
 
+/* For settings that address the display itself; 0 when vi did not open it. */
+u64 DefaultDisplayId()
+{
+    return g_vi ? g_display.display_id : 0;
+}
+
 /* Pointers to dynamic libraries */
 static void *g_neko;
 static void *g_sdl;
@@ -850,14 +858,16 @@ extern "C" void __appInit(void)
     /* Initialize services */
     smInitialize();
     fsInitialize();
-    appletInitialize();
-    timeInitialize();
     setsysInitialize();
-    setInitialize();
 
     SetSysFirmwareVersion fw{};
     if (R_SUCCEEDED(setsysGetFirmwareVersion(&fw)))
         hosversionSet(MAKEHOSVERSION(fw.major, fw.minor, fw.micro) | BIT(31));
+
+    /* After the version: libnx opens only the interfaces that the version says exist. */
+    appletInitialize();
+    timeInitialize();
+    setInitialize();
 
     nsInitialize();
     ldrShellInitialize();
@@ -950,6 +960,8 @@ static void do_home(const char *source)
 {
     logging::LogLine("[qlaunch-ext] Home request (%s) t=%llu", source,
                      (unsigned long long)now_ms());
+    if (datamng::Moving()) /* the screen showing the move stays, and the console stays awake */
+        return;
     if (la::IsActive()) {
         la::Terminate();
         if (g_booted && s_onHomeButton && la::FromOptions())
@@ -974,6 +986,8 @@ static void do_sleep(const char *source)
 {
     logging::LogLine("[qlaunch-ext] sleep request (%s) t=%llu", source,
                      (unsigned long long)now_ms());
+    if (datamng::Moving())
+        return;
     plugins::PowerAll();
     sys::EnterSleep();
 }

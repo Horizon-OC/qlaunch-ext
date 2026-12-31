@@ -57,8 +57,10 @@ namespace Sfx {
             unsigned ch;
             unsigned step;
             unsigned pos;
-            float vol;
+            float left, right;
             bool on;
+            int slot;
+            unsigned fade, fadeLeft; /* mixed frames; fade 0 = not stopping */
         };
 
         /// @brief Registry entry: metadata + lazily decoded PCM (LRU cached).
@@ -478,7 +480,7 @@ namespace Sfx {
         /// @brief Start a voice for a registry slot.
         /// @param slot Registry slot from IdOf().
         /// @param pitch Playback rate multiplier, clamped 0.25-4.0.
-        void StartVoice(int slot, float pitch)
+        void StartVoice(int slot, float pitch, float pan = 0.0f)
         {
             if (!s_isReady || slot < 0 || slot >= s_registryCount)
                 return;
@@ -497,6 +499,8 @@ namespace Sfx {
             v.pcm = r.clip.pcm;
             v.frames = r.clip.frames;
             v.ch = r.clip.ch;
+            v.slot = slot;
+            v.fade = v.fadeLeft = 0;
 
             float p = pitch;
 
@@ -519,7 +523,10 @@ namespace Sfx {
             }
 
             v.pos = 0;
-            v.vol = r.clip.gain;
+            /* The square-root law, unchanged in the middle. */
+            pan = pan < -1.0f ? -1.0f : pan > 1.0f ? 1.0f : pan;
+            v.left = r.clip.gain * sqrtf(1.0f - pan);
+            v.right = r.clip.gain * sqrtf(1.0f + pan);
             v.on = true;
             s_playCount++;
         }
@@ -690,9 +697,21 @@ namespace Sfx {
     /// @brief Play a clip by its data-driven id.
     /// @param name Clip id from sfx.json (for example "Cmn_Btn_Decide").
     /// @param pitch Playback rate multiplier, clamped 0.25-4.0.
-    void PlayByName(const char *name, float pitch)
+    void Stop(const char *name, int fadeFrames)
     {
-        StartVoice(IdOf(name), pitch);
+        const int slot = IdOf(name);
+        const unsigned fade = fadeFrames > 0 ? (unsigned)fadeFrames * (unsigned)kFramesPerTick : 1u;
+        for (unsigned i = 0; i < kVoices; i++) {
+            Voice &v = s_voices[i];
+            if (slot >= 0 && v.on && v.slot == slot && !v.fade) {
+                v.fade = v.fadeLeft = fade;
+            }
+        }
+    }
+
+    void PlayByName(const char *name, float pitch, float pan)
+    {
+        StartVoice(IdOf(name), pitch, pan);
     }
 
     /// @brief Play the sound the S2 link table ties to a UI element's event.
@@ -887,8 +906,17 @@ namespace Sfx {
                     s1r = v.pcm[nx * 2u + 1u];
                 }
 
-                l += (int)((float)(s0l + (((s1l - s0l) * (int)fr8) >> 8)) * v.vol);
-                r += (int)((float)(s0r + (((s1r - s0r) * (int)fr8) >> 8)) * v.vol);
+                float fade = 1.0f;
+                if (v.fade) {
+                    fade = (float)v.fadeLeft / (float)v.fade;
+                    if (!v.fadeLeft--) {
+                        v.on = false;
+                        continue;
+                    }
+                }
+
+                l += (int)((float)(s0l + (((s1l - s0l) * (int)fr8) >> 8)) * v.left * fade);
+                r += (int)((float)(s0r + (((s1r - s0r) * (int)fr8) >> 8)) * v.right * fade);
                 v.pos += v.step;
             }
 

@@ -5,6 +5,10 @@
 #include "S2DateTime.hpp"
 #include "S2Bluetooth.hpp"
 #include "S2Network.hpp"
+#include "S2DataMng.hpp"
+#include "S2Disconnect.hpp"
+#include "S2Calibrate.hpp"
+#include "S2List.hpp"
 #include "S2Motion.hpp"
 #include <math.h>
 #include "MenuHost.hpp"
@@ -20,7 +24,7 @@ namespace S2Document {
 
     namespace {
 
-        constexpr int kMaxDocs = 10;
+        constexpr int kMaxDocs = 20;
         constexpr int kMaxRows = 8;
         constexpr unsigned kTextCap = 128u * 1024u; /* the agreement in Japanese is about half of it */
         constexpr unsigned kImageCap = 512u * 1024u;
@@ -28,7 +32,7 @@ namespace S2Document {
         constexpr unsigned kRefresh = 60;           /* controllers come and go */
         constexpr float kScrollStep = 18.0f;        /* per frame while a direction is held */
 
-        enum Kind { KindText, KindList, KindImage, KindDate, KindPair, KindNet, KindNetTest };
+        enum Kind { KindText, KindList, KindImage, KindDate, KindPair, KindNet, KindNetTest, KindData, KindDisconnect, KindCalibrate };
 
         struct Row {
             char label[48], title[32], key[16];
@@ -47,6 +51,7 @@ namespace S2Document {
             Row rows[kMaxRows];
             int rowCount;
             S2Kit::InOut page; /* as it comes and goes */
+            int mode;          /* of a calibration */
             float shift;       /* how far it slides meanwhile */
         };
 
@@ -70,13 +75,8 @@ namespace S2Document {
         int s_imageW = 0, s_imageH = 0;
 
         float s_scroll = 0.0f, s_height = 0.0f;
-        bool s_touching = false;
-        int s_finger = 0;
-        float s_lastY = 0.0f;
-        float s_downY = 0.0f, s_dx = 0.0f;
-        float s_samples[S2Motion::kTouchSamples] = {};
-        int s_sampleCount = 0;
-        bool s_dragged = false;
+        S2List::Drag s_drag; /* a finger on the page */
+        float s_dx = 0.0f;
         S2Motion::Motion s_motion = {};
         unsigned s_changeFrame = 0;
         bool s_leaving = false, s_left = false;
@@ -282,11 +282,17 @@ namespace S2Document {
             StrOf(d, obj, "kind", kind, sizeof(kind));
             doc.kind = strcmp(kind, "list") == 0 ? KindList : strcmp(kind, "image") == 0 ? KindImage
                      : strcmp(kind, "date") == 0 ? KindDate : strcmp(kind, "btpair") == 0 ? KindPair
-                     : strcmp(kind, "net") == 0 ? KindNet : strcmp(kind, "nettest") == 0 ? KindNetTest : KindText;
+                     : strcmp(kind, "net") == 0 ? KindNet : strcmp(kind, "nettest") == 0 ? KindNetTest
+                     : strcmp(kind, "data") == 0 ? KindData : strcmp(kind, "disconnect") == 0 ? KindDisconnect
+                     : strcmp(kind, "calibration") == 0 ? KindCalibrate : KindText;
             if (doc.kind == KindDate) {
                 S2DateTime::Read(d, obj);
             } else if (doc.kind == KindPair) {
                 S2Bluetooth::Read(d, obj);
+            } else if (doc.kind == KindDisconnect) {
+                S2Disconnect::Read(d, obj);
+            } else if (doc.kind == KindCalibrate) {
+                doc.mode = S2Calibrate::Read(d, obj);
             }
             StrOf(d, obj, "title", doc.title, sizeof(doc.title));
             StrOf(d, obj, "titleKey", doc.titleKey, sizeof(doc.titleKey));
@@ -320,9 +326,15 @@ namespace S2Document {
         S2DateTime::SetStyle(style);
         S2Bluetooth::SetStyle(style);
         S2Network::SetStyle(style);
+        S2DataMng::SetStyle(style);
     }
 
-    bool Left() { return s_doc && (s_doc->kind == KindDate ? S2DateTime::Left() : s_left); }
+    bool Left()
+    {
+        return s_doc && (s_doc->kind == KindDate ? S2DateTime::Left()
+                         : s_left || (s_doc->kind == KindCalibrate && S2Calibrate::Left())
+                         || (s_doc->kind == KindDisconnect && S2Disconnect::Left()));
+    }
 
     bool Open(const MenuHostApi *host, const char *name, Area area)
     {
@@ -338,7 +350,7 @@ namespace S2Document {
         s_area = area;
         s_scroll = 0.0f;
         s_age = 0;
-        s_touching = false;
+        s_drag.Reset();
         s_motion = {};
         s_changeFrame = 0;
         s_leaving = s_left = false;
@@ -358,6 +370,12 @@ namespace S2Document {
             S2Bluetooth::OpenPair(host, area);
         } else if (doc->kind == KindNet || doc->kind == KindNetTest) {
             S2Network::Open(host, area, doc->kind == KindNetTest, doc->page, doc->shift);
+        } else if (doc->kind == KindDisconnect) {
+            S2Disconnect::Open(host);
+        } else if (doc->kind == KindCalibrate) {
+            ok = S2Calibrate::Open(host, doc->mode);
+        } else if (doc->kind == KindData) {
+            S2DataMng::Open(host, area, doc->name, doc->page);
         } else if (doc->kind == KindText) {
             ok = LoadText(*doc);
         } else if (doc->kind == KindImage) {
@@ -380,6 +398,12 @@ namespace S2Document {
         if (Network()) {
             S2Network::Close();
         }
+        if (s_doc && s_doc->kind == KindData) {
+            S2DataMng::Close();
+        }
+        if (s_doc && s_doc->kind == KindCalibrate) {
+            S2Calibrate::Close(s_host);
+        }
         free(s_text);
         free(s_lines);
         s_text = NULL;
@@ -392,6 +416,10 @@ namespace S2Document {
     {
         Close();
         S2DateTime::Unload();
+        if (host) {
+            S2DataMng::Unload(host);
+            S2Calibrate::Unload(host);
+        }
         if (host && s_slot >= 0) {
             host->gfxTexFree(s_slot);
         }
@@ -399,7 +427,18 @@ namespace S2Document {
         s_docCount = 0;
     }
 
-    const char *Title() { return s_doc && s_doc->kind == KindDate ? S2DateTime::Title() : Network() ? S2Network::Title() : s_title; }
+    bool DrawHeader(float x, float y, S2Kit::Rgb ink)
+    {
+        return s_doc && s_doc->kind == KindData && S2DataMng::DrawHeader(x, y, ink);
+    }
+
+    const char *Title()
+    {
+        return s_doc && s_doc->kind == KindDate   ? S2DateTime::Title()
+               : s_doc && s_doc->kind == KindData ? S2DataMng::Title()
+               : Network()                        ? S2Network::Title()
+                                                  : s_title;
+    }
 
     bool Back()
     {
@@ -409,7 +448,13 @@ namespace S2Document {
         if (s_doc->kind == KindDate) {
             return S2DateTime::Back();
         }
+        if (s_doc->kind == KindCalibrate && !s_leaving && S2Calibrate::Back(s_host)) {
+            return true;
+        }
         if (Network() && !s_leaving && S2Network::Back()) {
+            return true;
+        }
+        if (s_doc->kind == KindData && !s_leaving && S2DataMng::Back()) {
             return true;
         }
         if (!s_leaving) {
@@ -423,7 +468,18 @@ namespace S2Document {
         return true;
     }
 
-    bool Takes() { return s_doc && (s_doc->kind == KindDate || (Network() && S2Network::Takes()) || (s_doc->kind == KindPair && S2Bluetooth::PairTakes())); }
+    bool Takes() { return s_doc && (s_doc->kind == KindDate || (Network() && S2Network::Takes()) || (s_doc->kind == KindPair && S2Bluetooth::PairTakes())
+                                  || (s_doc->kind == KindData && S2DataMng::Takes())); }
+
+    bool Answer(const MenuHostApi *host, const char *button)
+    {
+        return s_doc && s_doc->kind == KindCalibrate && S2Calibrate::Answer(host, button);
+    }
+
+    const char *Key(int index, unsigned long long &button, const char *&glyph)
+    {
+        return s_doc && !s_leaving && s_doc->kind == KindCalibrate ? S2Calibrate::Key(index, button, glyph) : NULL;
+    }
 
     bool Searches()
     {
@@ -434,7 +490,6 @@ namespace S2Document {
     void DrawOver(const Ink &ink)
     {
         if (Network() && !s_leaving) {
-            S2Network::DrawOver(ink);
         }
     }
 
@@ -467,6 +522,12 @@ namespace S2Document {
             S2Bluetooth::DrawPair(host, ink, opacity, s_dx);
         } else if (Network()) {
             S2Network::Draw(host, ink, opacity, s_dx);
+        } else if (s_doc->kind == KindData) {
+            S2DataMng::Draw(host, ink, opacity, s_dx);
+        } else if (s_doc->kind == KindDisconnect) {
+            S2Disconnect::Draw(host, ink, s_dx);
+        } else if (s_doc->kind == KindCalibrate) {
+            S2Calibrate::Draw(host, ink, s_dx);
         } else if (s_doc->kind == KindText) {
             DrawText(*s_doc, ink, opacity);
         } else if (s_doc->kind == KindList) {
@@ -511,6 +572,18 @@ namespace S2Document {
             S2Network::Input(host, pad);
             return;
         }
+        if (s_doc && s_doc->kind == KindData) {
+            S2DataMng::Input(host, pad);
+            return;
+        }
+        if (s_doc && s_doc->kind == KindDisconnect) {
+            S2Disconnect::Input(host, pad);
+            return;
+        }
+        if (s_doc && s_doc->kind == KindCalibrate) {
+            S2Calibrate::Input(host, pad);
+            return;
+        }
         const unsigned long long held = pad.held;
         const LayoutTouch *touches = pad.touches;
         const int count = pad.touchCount;
@@ -519,39 +592,8 @@ namespace S2Document {
         } else if (held & HidNpadButton_AnyDown) {
             Scroll(kScrollStep);
         }
-        const LayoutTouch *t = NULL;
-        for (int i = 0; touches && i < count; i++) {
-            if (touches[i].phase == kLayoutTouchDown && !s_touching) {
-                s_finger = touches[i].fingerId;
-                s_lastY = s_downY = touches[i].y;
-                s_touching = true;
-                s_dragged = false;
-                s_sampleCount = 0;
-                s_motion.frames = 0; /* a finger stops a moving page */
-            }
-            if (s_touching && touches[i].fingerId == s_finger) {
-                t = &touches[i];
-            }
-        }
-        if (!s_touching) {
-            return;
-        }
-        if (t) {
-            s_dragged = s_dragged || fabsf(t->y - s_downY) > S2Motion::kDragStart;
-            if (s_dragged) {
-                Scroll(s_lastY - t->y);
-                s_lastY = t->y;
-            }
-            s_samples[s_sampleCount++ % S2Motion::kTouchSamples] = t->y;
-        }
-        if (!t || t->phase == kLayoutTouchUp) {
-            if (s_dragged && s_sampleCount >= 2 && s_scroll > 0.0f && s_scroll < MaxScroll()) {
-                int frames = 0;
-                const float to = s_scroll - S2Motion::Fling(s_samples, s_sampleCount, frames);
-                S2Motion::Start(s_motion, s_scroll, to < 0.0f ? 0.0f : to > MaxScroll() ? MaxScroll() : to, frames, S2Motion::EaseOut);
-            }
-            s_touching = false;
-        }
+        s_drag.Begin(touches, count, s_motion);
+        s_drag.Follow(touches, count, s_scroll, s_motion, MaxScroll());
     }
 
 } /* namespace S2Document */

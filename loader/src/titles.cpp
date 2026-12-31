@@ -954,6 +954,8 @@ int Refresh() {
         changed = true;
         next[nnext].tid = tids[i];
         next[nnext].gamecard = IsOnGameCard(tids[i]);
+        if (prevTotal > 0)
+            logging::LogLine("[titles] new %016llX%s", (unsigned long long)tids[i], next[nnext].gamecard ? " (card)" : "");
         next[nnext].seq = ++s_seq;
         next[nnext].ejected = false;
         if (!ResolveName(tids[i], next[nnext].name, sizeof(next[nnext].name)))
@@ -1188,7 +1190,34 @@ void NoteLaunched(u64 tid) {
     s_orderDirty = false;
 }
 
+/* A card put in or taken out: ns records its titles a moment later, so look again for a while. */
+static bool CardChanged() {
+    static constexpr u64 kPoll = 19200000ULL / 2; /* half a second of system ticks */
+    static constexpr int kRescans = 10;
+    static u64 next = 0;
+    static int inserted = -1, rescans = 0;
+    const u64 now = svcGetSystemTick();
+    if (now < next)
+        return false;
+    next = now + kPoll;
+    bool in = false;
+    if (R_FAILED(nsIsGameCardInserted(&in)))
+        return false;
+    if (inserted >= 0 && in != (inserted != 0)) {
+        logging::LogLine("[titles] game card %s", in ? "inserted" : "removed");
+        rescans = kRescans;
+    }
+    inserted = in ? 1 : 0;
+    if (!rescans)
+        return false;
+    next = now + 2 * kPoll;
+    rescans--;
+    return true;
+}
+
 int TitlesChanged() {
+    if (CardChanged())
+        return 1;
     /* Virtual-set changes (provider load/unload, recount) trip first. */
     if (vtitles::Changed())
         return 1;
@@ -1342,6 +1371,18 @@ int Icon(int index, void *out, unsigned cap) {
             return got;
         return IconFileRead(tid, out, cap);
     }
+    unsigned size = 0;
+    if (FetchIcon(tid, &size) < 0)
+        return IconFileRead(tid, out, cap);
+    if (size > cap)
+        return -1;
+    memcpy(out, s_ctrl.icon, size);
+    return (int)size;
+}
+
+int IconById(u64 tid, void *out, unsigned cap) {
+    if (!tid || !out || !cap)
+        return -1;
     unsigned size = 0;
     if (FetchIcon(tid, &size) < 0)
         return IconFileRead(tid, out, cap);

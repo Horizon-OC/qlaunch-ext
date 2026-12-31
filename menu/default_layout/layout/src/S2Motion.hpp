@@ -4,13 +4,15 @@
 
 #include <math.h>
 
-/// The animator of the stock scroller, for every list of the settings pages.
+/// The animator of the stock scroller, for every list of the settings pages. The HOME Menu and the settings
+/// applet share it (tools/s2-rip/TOUCH_FINDINGS.md).
 namespace S2Motion {
 
     enum Ease { EaseLinear, EaseOut, EaseOutSoft };
 
     /// from + (to - from) * ease(frame / frames).
-    struct Motion { float from, to; int frame, frames; Ease ease; };
+    /// lo and hi are the list's ends: a run that reaches one stops there, on the same curve.
+    struct Motion { float from, to; int frame, frames; Ease ease; float lo = -1e9f, hi = 1e9f; void (*bump)() = nullptr; };
 
     /// How a cursor move scrolls: a press, a held repeat, a touch.
     struct Follow { int frames; Ease ease; };
@@ -18,6 +20,8 @@ namespace S2Motion {
 
     constexpr float kDragStart = 20.0f; /* design units a finger moves before it scrolls */
     constexpr int kTouchSamples = 5;    /* stock reads a fling from this many */
+    constexpr float kFlingStart = 5.0f; /* travel over those that runs on */
+    constexpr int kFlingFrames = 40;
 
     inline void Start(Motion &m, float from, float to, int frames, Ease ease)
     {
@@ -32,6 +36,13 @@ namespace S2Motion {
         const float t = (float)++m.frame / (float)m.frames, u = t - 1.0f;
         const float e = m.ease == EaseLinear ? t : m.ease == EaseOut ? 1.0f + u * u * u : 1.0f - u * u;
         at = m.from + (m.to - m.from) * e;
+        if (at <= m.lo || at >= m.hi) {
+            at = at <= m.lo ? m.lo : m.hi;
+            m.frame = m.frames;
+            if (m.bump) {
+                m.bump();
+            }
+        }
     }
 
     /// @brief Where a list goes so that [top, top + h) is inside its lock area.
@@ -46,18 +57,14 @@ namespace S2Motion {
         return at;
     }
 
-    /// @brief How far a list runs on after the finger, and for how many frames.
-    /// @param samples The finger's last kTouchSamples positions, a ring written count times.
-    inline float Fling(const float *samples, int count, int &frames)
+    /// @brief How far a list runs on after the finger (0x71009ac7e0): the faster, the further past it.
+    /// @param travel The finger's travel over its last kTouchSamples positions, down the screen or across it.
+    /// @param most The travel that counts at most: 768 down, 1024 across.
+    inline float Fling(float travel, float most = 768.0f)
     {
-        const int n = count < kTouchSamples ? count : kTouchSamples;
-        float dx = samples[(count - 1) % kTouchSamples] - samples[(count - n) % kTouchSamples];
-        dx = dx > 1024.0f ? 1024.0f : dx < -1024.0f ? -1024.0f : dx;
-        const float ratio = fabsf(dx) / 1024.0f;
-        float v = dx * (1.0f + 9.0f * ratio * ratio);
-        v = v > 384.0f ? 384.0f : v < -384.0f ? -384.0f : v;
-        frames = (int)(fabsf(v) / 60.0f) + 8;
-        return v;
+        const float d = travel > most ? most : travel < -most ? -most : travel;
+        const float ratio = d / most;
+        return d * (1.0f + 9.0f * ratio * ratio);
     }
 
 } /* namespace S2Motion */

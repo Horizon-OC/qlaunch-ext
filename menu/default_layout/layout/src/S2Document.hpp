@@ -19,9 +19,9 @@ namespace S2Document {
     struct Style {
         const S2Kit::InOut *cursor, *base, *toggle, *touch;
         const S2Kit::Curve *decide, *limitX, *limitY;
-        float scrollMargin;
-        const char *cursorClip, *repeatClip, *decideClip, *toggleClip, *radioClip, *cancelClip;
-        const S2Kit::InOut *popup; /* as a popup comes and goes */
+        const char *cursorClip, *repeatClip, *decideClip, *cancelClip;
+        const S2Kit::Curve *meterWait; /* the loop of a meter's accent part */
+        const S2Kit::Curve *listIn, *contentIn; /* a data page's list, or a title's content, appearing */
     };
 
     /// One frame of input. moves: down, and held directions when they repeat. tapped: a short touch ended at x, y (design units).
@@ -50,6 +50,9 @@ namespace S2Document {
     void Unload(const MenuHostApi *host);
 
     const char *Title();
+    /// @brief A header of the page's own, where the title goes.
+    /// @return False when the title is to be drawn.
+    bool DrawHeader(float x, float y, S2Kit::Rgb ink);
 
     /// @brief Draw it where the content is: what passes the area's ends is left to the header and footer.
     /// @param opacity The one set for drawing, for the lines that have to fade by themselves.
@@ -70,6 +73,12 @@ namespace S2Document {
 
     /// @return Whether A does something on the open page.
     bool Takes();
+
+    /// @brief The button of a dialog the open document asked with.
+    bool Answer(const MenuHostApi *host, const char *button);
+
+    /// @brief The document's own footer keys, rightmost first; null past the last.
+    const char *Key(int index, unsigned long long &button, const char *&glyph);
 
     /// @return Whether X searches again on the open page.
     bool Searches();

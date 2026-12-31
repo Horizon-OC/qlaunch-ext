@@ -5,6 +5,8 @@
 #include "S2Cursor.hpp"
 #include "S2Dialog.hpp"
 #include "S2Motion.hpp"
+#include "S2Popup.hpp"
+#include "S2List.hpp"
 #include "MenuHost.hpp"
 #include "LayoutApi.hpp"
 #include <math.h>
@@ -21,7 +23,7 @@ namespace S2Network {
 
     namespace {
 
-        constexpr int kRowSize = 32, kSubSize = 28, kPopupSize = 40;
+        constexpr int kRowSize = 32, kSubSize = 28;
         /* NetWifi's list items are 1280 wide and centred; the form keeps to the left of the Save button. */
         constexpr float kWidth = 1000.0f, kListWidth = 1280.0f, kListLeft = 320.0f, kTestLeft = 460.0f, kFormLeft = 80.0f, kFormWidth = 1120.0f; /* LCmnBtnSubRCnt* */
         constexpr float kNetworkRow = 112.0f, kFieldRow = 112.0f, kHeaderRow = 96.0f;
@@ -34,7 +36,6 @@ namespace S2Network {
         /* LNetFooterMarginSlideList: the support note with LCmnQrCode's code and address beside it. */
         constexpr float kSupportRow = 300.0f, kQrSide = 196.0f;
         constexpr float kSaveX = 1324.0f, kSaveY = 798.0f, kSaveW = 480.0f, kPaneX = 1280.0f;
-        constexpr float kPopupRow = 94.0f, kPopupMinW = 480.0f, kPopupTop = 108.0f, kPopupBottom = 956.0f;
         constexpr unsigned kRefresh = 30, kSettle = 20;
         constexpr float kInfoRow = 50.0f; /* stock LSetTextInfoNet */
         /* A search gives up after this many tries, or this many refreshes (half a second each). */
@@ -68,11 +69,8 @@ namespace S2Network {
         float s_scroll = 0.0f, s_listScroll = 0.0f, s_height = 0.0f, s_dx = 0.0f, s_opacity = 1.0f;
         Motion s_motion = {};
         unsigned s_age = 0, s_spin = 0;
-        bool s_touching = false, s_dragged = false;
-        int s_finger = 0;
-        float s_downY = 0.0f, s_downScroll = 0.0f;
-        float s_samples[kTouchSamples];
-        int s_sampleCount = 0;
+        S2List::Drag s_drag;   /* a finger on the list */
+        S2List::Glide s_glide; /* a held direction over it */
 
         /* The lists as the host gives them. */
         char s_saved[4096], s_found[2048], s_draftText[1024];
@@ -93,8 +91,6 @@ namespace S2Network {
         S2Kit::InOut s_page = {};
         float s_shift = 0.0f;
 
-        bool s_closing = false; /* the popup is on its way out */
-        unsigned s_closeFrame = 0;
         char s_toggled[40];
         unsigned s_toggleFrame = 1000;
 
@@ -121,10 +117,7 @@ namespace S2Network {
         struct Choice { char text[48]; char command[12]; int value; };
         Choice s_choices[kMaxChoices];
         int s_choiceCount = 0, s_choice = 0, s_chosen = -1;
-        bool s_popup = false;
-        unsigned s_popupFrame = 0;
         char s_popupFor[40], s_beforeSave[40];
-        float s_popupX = 0.0f, s_popupY = 0.0f, s_popupW = 480.0f;
 
         /* ---- the host ---- */
 
@@ -466,6 +459,17 @@ namespace S2Network {
             s_scroll = Within(s_scroll);
         }
 
+        /// @return The next item with the cursor's column in a direction, or -1.
+        int NextItem(int from, int by)
+        {
+            for (int i = from + by; i >= 0 && i < s_count; i += by) {
+                if (Takes(s_items[i]) && !s_items[i].save) {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
         void Show(int index, const Follow &how)
         {
             if (index < 0 || s_items[index].save) {
@@ -473,37 +477,42 @@ namespace S2Network {
             }
             const float at = s_motion.frame < s_motion.frames ? s_motion.to : s_scroll;
             /* With nothing more to move to, what follows comes into view too. */
-            bool last = true;
-            for (int i = index + 1; i < s_count; i++) {
-                last = last && (!Takes(s_items[i]) || s_items[i].save);
-            }
-            const float to = index == First() ? 0.0f
-                             : last           ? MaxScroll()
-                             : Within(Lock(at, Offset(index), s_items[index].height, s_area.h, s_style.scrollMargin));
+            const float to = index == First()          ? 0.0f
+                             : NextItem(index, 1) < 0 ? MaxScroll()
+                             : S2List::Follow(at, Offset(index), s_items[index].height, s_area.h, MaxScroll(),
+                                              &how == &kTouch);
             if (to != at) {
                 S2Motion::Start(s_motion, s_scroll, to, how.frames, how.ease);
             }
         }
 
+        /// @brief The cue of the cursor arriving on an item, by the stock button it is.
+        const char *ItemCue(int index, bool repeat)
+        {
+            const Item &item = s_items[index];
+            if (item.save) {
+                return Cue().accent[repeat];
+            }
+            if (item.type == TypeToggle) {
+                return Cue().toggle[repeat];
+            }
+            if (item.type == TypeValue) {
+                return Cue().select[repeat];
+            }
+            return repeat ? s_style.repeatClip : s_style.cursorClip;
+        }
+
         void Move(int by, bool repeat)
         {
             const int from = Focused();
-            int to = from + by;
-            while (to >= 0 && to < s_count && (!Takes(s_items[to]) || s_items[to].save)) {
-                to += by;
-            }
-            if (from >= 0 && !s_items[from].save && to >= 0 && to < s_count) {
+            const int to = from >= 0 ? NextItem(from, by) : -1;
+            if (from >= 0 && !s_items[from].save && to >= 0) {
                 s_cursor.Left(Key(s_items[from].id));
                 Focus(to);
                 Show(to, repeat ? kRepeat : kPress);
-                Play(repeat ? s_style.repeatClip : s_style.cursorClip);
+                Play(ItemCue(to, repeat));
             } else if (!repeat) {
                 s_cursor.Limit(0, by);
-                if (by < 0) {
-                    S2Motion::Start(s_motion, s_scroll, 0.0f, kPress.frames, kPress.ease);
-                } else {
-                    S2Motion::Start(s_motion, s_scroll, MaxScroll(), kPress.frames, kPress.ease);
-                }
                 Play("Cmn_Btn_Cursor_Limit");
             }
         }
@@ -516,9 +525,10 @@ namespace S2Network {
             s_scroll = 0.0f;
             s_motion = {};
             s_focus[0] = 0;
-            s_popup = s_closing = false;
+            S2Popup::Reset();
             s_toggled[0] = 0;
-            s_touching = false;
+            s_drag.Reset();
+            s_glide.Stop();
             s_cursor.Reset();
         }
 
@@ -691,34 +701,22 @@ namespace S2Network {
             }
         }
 
-        /// @brief Where stock puts it: a network's commands below the row or above it, a value's choices
-        /// over the row with the one in use on it.
+        /// @brief Put the dropdown on an item: a network's commands, or a field's choices.
         void OpenPopup(int index, bool menu)
         {
             const Box b = ItemBox(index);
-            const float y = ItemY(index), h = s_items[index].height, all = (float)s_choiceCount * kPopupRow;
-            s_popup = true;
-            s_popupFrame = 0;
+            S2Popup::Request r = {};
+            for (int i = 0; i < s_choiceCount && i < S2Popup::kMaxEntries; i++) {
+                r.texts[r.count++] = s_choices[i].text;
+            }
+            r.commands = menu;
+            r.chosen = menu ? -1 : s_chosen;
+            r.cursor = menu ? 0 : s_choice;
+            r.top = ItemY(index);
+            r.height = s_items[index].height;
+            r.right = (float)(b.x + b.w) * kPx;
             snprintf(s_popupFor, sizeof(s_popupFor), "%s", s_items[index].id);
-            /* As wide as its longest entry, with room for the radio mark of a choice. */
-            s_popupW = kPopupMinW;
-            for (int i = 0; i < s_choiceCount; i++) {
-                const float wide = UiWidth(kPopupSize, s_choices[i].text) + 2.0f * kInset + (menu ? 0.0f : 80.0f);
-                s_popupW = wide > s_popupW ? wide : s_popupW;
-            }
-            s_popupX = (float)(b.x + b.w) * kPx + 6.0f - s_popupW;
-            if (menu) {
-                s_popupY = y + h * 0.5f <= 532.0f ? y + h + 14.0f : y - 14.0f - all;
-                s_popupX = y + h * 0.5f <= 532.0f ? s_popupX : s_popupX - 12.0f;
-            } else {
-                s_popupY = y + (h - kPopupRow) * 0.5f - (float)s_choice * kPopupRow;
-                while (s_popupY < kPopupTop) {
-                    s_popupY += kPopupRow;
-                }
-                while (s_popupY + all > kPopupBottom) {
-                    s_popupY -= kPopupRow;
-                }
-            }
+            S2Popup::Open(S2Popup::OwnerNetwork, r);
             Play(s_style.decideClip);
         }
 
@@ -783,13 +781,6 @@ namespace S2Network {
             OpenPopup(index, false);
         }
 
-        void ClosePopup()
-        {
-            s_popup = false;
-            s_closing = true;
-            s_closeFrame = 0;
-        }
-
         /// @brief Give way to another view; the switch happens when this one has gone.
         void Go(View view, const char *what)
         {
@@ -797,15 +788,14 @@ namespace S2Network {
             snprintf(s_nextWhat, sizeof(s_nextWhat), "%s", what);
             s_trans = TransOut;
             s_transFrame = 0;
-            s_touching = false;
+            s_drag.Reset();
+            s_glide.Stop();
             s_cursor.touched = -1;
         }
 
-        void Choose()
+        void Choose(int choice)
         {
-            const Choice c = s_choices[s_choice];
-            ClosePopup();
-            Play(s_style.decideClip);
+            const Choice c = s_choices[choice];
             char value[8];
             snprintf(value, sizeof(value), "%d", c.value);
             Edit(s_popupFor, value);
@@ -853,7 +843,8 @@ namespace S2Network {
                 Edit(item.id, item.on ? "0" : "1");
                 snprintf(s_toggled, sizeof(s_toggled), "%s", item.id);
                 s_toggleFrame = 0;
-                Play(s_style.toggleClip);
+                Play(Cue().toggleDecide);
+                Play(item.on ? Cue().toggleOff : Cue().toggleOn);
             } else if (s_view == ViewNetwork) {
                 Play(s_style.decideClip);
                 Command(item.id);
@@ -971,20 +962,6 @@ namespace S2Network {
 
         /* ---- drawing ---- */
 
-        void Spinner(const char *prefix, float cx, float cy, Rgb c)
-        {
-            const int half = 40, step = (int)(s_spin % (unsigned)(2 * half));
-            char name[20];
-            snprintf(name, sizeof(name), "%s_%02d", prefix, step % half);
-            const Sprite *sp = Find(name);
-            if (sp) {
-                const bool turned = step >= half; /* the ring is symmetric */
-                Blit(Round(cx / kPx) - sp->w / 2, Round(cy / kPx) - sp->h / 2, sp->w, sp->h,
-                     turned ? sp->x + sp->w : sp->x, turned ? sp->y + sp->h : sp->y,
-                     turned ? -sp->w : sp->w, turned ? -sp->h : sp->h, c, 1.0f);
-            }
-        }
-
         void Icon(const char *name, float cx, float cy, Rgb c)
         {
             const Sprite *sp = Find(name);
@@ -1095,7 +1072,7 @@ namespace S2Network {
                 break;
             case TypeSpinner:
                 Paragraph(kSubSize, item.label, left, kSearchingCy - 88.0f, width, ink.text, true, true);
-                Spinner("load", left + width * 0.5f, kSearchingCy + 24.0f, ink.sub);
+                Spinner("load", left + width * 0.5f, kSearchingCy + 24.0f, s_spin, 80, ink.sub);
                 break;
             }
         }
@@ -1139,7 +1116,7 @@ namespace S2Network {
     void Close()
     {
         s_open = false;
-        s_popup = s_closing = false;
+        S2Popup::Reset();
         s_flow = FlowNone;
     }
 
@@ -1151,9 +1128,7 @@ namespace S2Network {
         s_dx = dx;
         s_opacity = opacity;
         s_spin++;
-        s_popupFrame++;
         s_toggleFrame++;
-        s_closeFrame++;
         s_cursor.Tick();
         S2Motion::Step(s_motion, s_scroll);
         Tick();
@@ -1195,8 +1170,12 @@ namespace S2Network {
                     }
                     DrawItem(i, ink);
                 } else if (Takes(s_items[i])) {
-                    s_cursor.Over(s_style, ItemBox(i), Key(s_items[i].id), s_popup ? -1 : focus, ink.text, s_opacity,
-                                  s_touching);
+                    s_cursor.Over(s_style, ItemBox(i), Key(s_items[i].id), S2Popup::IsOpen(S2Popup::OwnerNetwork) ? -1 : focus, s_opacity,
+                                  s_drag.touching);
+                    if (strcmp(s_items[i].id, s_popupFor) == 0) {
+                        S2Popup::DrawRing(ItemBox(i), s_opacity * S2Popup::Ring(S2Popup::OwnerNetwork));
+                        SetOpacity(s_opacity);
+                    }
                 }
             }
         }
@@ -1212,37 +1191,6 @@ namespace S2Network {
         }
     }
 
-    void DrawOver(const S2Document::Ink &ink)
-    {
-        if (!s_open || !(s_popup || (s_closing && (float)s_closeFrame < LastFrame(s_style.popup->out)))) {
-            return;
-        }
-        const float shown = Clamp01(s_popup ? Eval(s_style.popup->in, (float)s_popupFrame, 1.0f)
-                                            : Eval(s_style.popup->out, (float)s_closeFrame, 0.0f));
-        SetOpacity(shown);
-        Fill(0, 0, 1280, 720, { 0.0f, 0.0f, 0.0f }, 0.5f);
-        const Box plate = Snap(s_popupX, s_popupY, s_popupW, (float)s_choiceCount * kPopupRow);
-        Nine("card", plate.x, plate.y, plate.w, plate.h, ink.plate);
-        for (int i = 0; i < s_choiceCount; i++) {
-            const Box item = Snap(s_popupX, s_popupY + (float)i * kPopupRow, s_popupW, kPopupRow);
-            const float cy = s_popupY + ((float)i + 0.5f) * kPopupRow;
-            if (i == s_choice) {
-                Nine("btn_base", item.x, item.y, item.w, item.h, ink.focus);
-            }
-            UiLine(kPopupSize, s_choices[i].text, s_popupX + kInset, cy, i == s_chosen ? ink.accent : ink.text);
-            if (i == s_chosen) {
-                Icon("radio_on", s_popupX + s_popupW - 56.0f, cy, ink.accent);
-                Icon("radio_dot", s_popupX + s_popupW - 56.0f, cy, { 1.0f, 1.0f, 1.0f });
-            } else if (s_chosen >= 0) {
-                Icon("radio", s_popupX + s_popupW - 56.0f, cy, ink.rule);
-            }
-        }
-        const Box f = Snap(s_popupX, s_popupY + (float)s_choice * kPopupRow, s_popupW, kPopupRow);
-        Shadow("btn_line_sh", 11, f.x - 4, f.y - 4, f.w + 8, f.h + 8);
-        CursorLine("btn_line", f.x - 4, f.y - 4, f.w + 8, f.h + 8, 11);
-        SetOpacity(1.0f);
-    }
-
     void Input(const MenuHostApi *host, const S2Document::Pad &pad)
     {
         s_host = host;
@@ -1250,77 +1198,64 @@ namespace S2Network {
         if (s_trans != TransNone) {
             return;
         }
-        if (s_popup) {
-            const int at = (int)floorf((pad.y - s_popupY) / kPopupRow);
-            if (pad.tapped) {
-                if (pad.x >= s_popupX && pad.x < s_popupX + s_popupW && at >= 0 && at < s_choiceCount) {
-                    s_choice = at;
-                    Choose();
-                } else {
-                    Play(s_style.cancelClip);
-                    ClosePopup();
-                }
-            } else if (pad.down & HidNpadButton_A) {
-                Choose();
-            } else if (moves & (HidNpadButton_AnyUp | HidNpadButton_AnyDown)) {
-                const int to = s_choice + ((moves & HidNpadButton_AnyUp) ? -1 : 1);
-                if (to >= 0 && to < s_choiceCount) {
-                    s_choice = to;
-                    Play(s_style.cursorClip);
-                }
+        if (S2Popup::IsOpen(S2Popup::OwnerNetwork)) {
+            s_glide.Stop();
+            const int choice = S2Popup::Input(pad.down, moves, pad.tapped, pad.x, pad.y);
+            if (choice >= 0) {
+                Choose(choice);
             }
             return;
         }
 
-        const LayoutTouch *t = NULL;
-        for (int i = 0; pad.touches && i < pad.touchCount; i++) {
-            const LayoutTouch &touch = pad.touches[i];
-            if (touch.phase == kLayoutTouchDown && !s_touching) {
-                s_touching = true;
-                s_dragged = false;
-                s_finger = touch.fingerId;
-                s_downY = touch.y;
-                s_downScroll = s_scroll;
-                s_sampleCount = 0;
-                s_motion.frames = 0;
-                s_cursor.touched = -1;
-                s_cursor.touchFrame = 0;
-                for (int k = 0; k < s_count; k++) {
-                    const Box b = ItemBox(k);
-                    const float x0 = (float)b.x * kPx, y0 = (float)b.y * kPx;
-                    if (Takes(s_items[k]) && touch.x >= x0 && touch.x < x0 + (float)b.w * kPx && touch.y >= y0
-                        && touch.y < y0 + (float)b.h * kPx) {
-                        s_cursor.touched = Key(s_items[k].id);
-                    }
+        if (const LayoutTouch *down = s_drag.Begin(pad.touches, pad.touchCount, s_motion)) {
+            s_glide.Stop();
+            s_cursor.touched = -1;
+            s_cursor.touchFrame = 0;
+            for (int k = 0; k < s_count; k++) {
+                const Box b = ItemBox(k);
+                const float x0 = (float)b.x * kPx, y0 = (float)b.y * kPx;
+                if (Takes(s_items[k]) && down->x >= x0 && down->x < x0 + (float)b.w * kPx && down->y >= y0
+                    && down->y < y0 + (float)b.h * kPx) {
+                    s_cursor.touched = Key(s_items[k].id);
+                    Play(Cue().touch);
                 }
-            }
-            if (s_touching && touch.fingerId == s_finger) {
-                t = &touch;
             }
         }
-        if (s_touching) {
-            if (t && (s_dragged || fabsf(t->y - s_downY) > kDragStart)) {
-                s_scroll = Within(s_downScroll + s_downY - t->y);
-                s_dragged = true;
-                s_cursor.touched = -1;
+        const bool lifted = s_drag.Follow(pad.touches, pad.touchCount, s_scroll, s_motion, MaxScroll());
+        if (s_drag.dragged) {
+            if (s_cursor.touched >= 0) {
+                Play(Cue().untouch);
             }
-            if (t) {
-                s_samples[s_sampleCount++ % kTouchSamples] = t->y;
-            }
-            if (!t || t->phase == kLayoutTouchUp) {
-                if (s_dragged && s_sampleCount >= 2 && s_scroll > 0.0f && s_scroll < MaxScroll()) {
-                    int frames = 0;
-                    const float v = Fling(s_samples, s_sampleCount, frames);
-                    S2Motion::Start(s_motion, s_scroll, Within(s_scroll - v), frames, EaseOut);
-                }
-                s_touching = false;
-                s_cursor.touchFrame = 0;
-            }
+            s_cursor.touched = -1;
+        }
+        if (lifted) {
+            s_cursor.touchFrame = 0;
         }
 
+        const int held = Focused();
+        if (!pad.tapped && !(pad.down & (HidNpadButton_A | HidNpadButton_Y))) {
+            /* A held direction glides over the list; see S2List. */
+            int moved = -1, limit = 0;
+            const bool glides = s_glide.Run(
+                held >= 0 && !s_items[held].save ? held : -1, pad.down, pad.held, pad.moves, s_scroll, s_motion, s_area.h, MaxScroll(),
+                [](int from, int by) { return NextItem(from, by); },
+                [](int i) { return S2List::Span{ Offset(i), s_items[i].height }; }, moved, limit);
+            if (moved >= 0) {
+                s_cursor.Left(Key(s_items[held].id));
+                Focus(moved);
+                Play(ItemCue(moved, true));
+            } else if (limit != 0) {
+                s_cursor.Limit(0, limit);
+                Play("Cmn_Btn_Cursor_Limit");
+            }
+            if (glides) {
+                return;
+            }
+
+        }
         const int focus = Focused();
         if (pad.tapped) {
-            for (int i = 0; !s_dragged && i < s_count; i++) {
+            for (int i = 0; !s_drag.dragged && i < s_count; i++) {
                 const Box b = ItemBox(i);
                 const float x0 = (float)b.x * kPx, y0 = (float)b.y * kPx;
                 if (Takes(s_items[i]) && pad.x >= x0 && pad.x < x0 + (float)b.w * kPx && pad.y >= y0
@@ -1356,13 +1291,13 @@ namespace S2Network {
                 s_cursor.Left(focus >= 0 ? Key(s_items[focus].id) : -1);
                 snprintf(s_beforeSave, sizeof(s_beforeSave), "%s", s_focus);
                 snprintf(s_focus, sizeof(s_focus), "save");
-                Play(s_style.cursorClip);
+                Play(Cue().accent[0]);
             } else if (!right && onSave) {
                 s_cursor.Left(Key("save"));
                 snprintf(s_focus, sizeof(s_focus), "%s", s_beforeSave);
                 Settle();
                 Show(Focused(), kPress);
-                Play(s_style.cursorClip);
+                Play(ItemCue(Focused(), false));
             }
         }
     }
@@ -1372,8 +1307,8 @@ namespace S2Network {
         if (s_trans != TransNone) {
             return true;
         }
-        if (s_popup) {
-            ClosePopup();
+        if (S2Popup::IsOpen(S2Popup::OwnerNetwork)) {
+            S2Popup::Input(HidNpadButton_B, 0, false, 0.0f, 0.0f);
             Play(s_style.cancelClip);
             return true;
         }
@@ -1396,11 +1331,11 @@ namespace S2Network {
 
     bool Takes() { return s_view != ViewTest; }
 
-    bool Searches() { return s_open && s_view == ViewList && !s_popup; }
+    bool Searches() { return s_open && s_view == ViewList && !S2Popup::IsOpen(S2Popup::OwnerNetwork); }
 
     bool ViewsPassword()
     {
-        return s_open && s_view == ViewDetail && !s_popup
+        return s_open && s_view == ViewDetail && !S2Popup::IsOpen(S2Popup::OwnerNetwork)
                && (strcmp(s_focus, "password") == 0 || strcmp(s_focus, "userPassword") == 0);
     }
 

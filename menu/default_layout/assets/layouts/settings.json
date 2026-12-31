@@ -6,11 +6,12 @@
  "image": "settings.png",
  "sprites": "settings.sprites.json",
  "palette": {
-  "Bg": {"light": "#ebebeb", "dark": "#1c1c1c"},
-  "BgPlate": {"light": "#f4f4f4", "dark": "#2e2e2e"},
+  "Bg": {"light": "#ebebeb", "dark": "#1c1c1c", "black": "#000000"},
+  "BgPlate": {"light": "#f4f4f4", "dark": "#2e2e2e", "black": "#1c1c1c"},
   "BgDialogPlate": {"light": "#fafafa", "dark": "#3e3e3e"},
   "BgSelect": {"light": "#f8f8f8", "dark": "#3c3c3c"},
   "BgInvalid": {"light": "#e0e0e0", "dark": "#262626"},
+  "BgLight": {"light": "#f8f8f8", "dark": "#383838"},
   "FgMain": {"light": "#101010", "dark": "#e0e0e0"},
   "FgSub": {"light": "#6a6a70", "dark": "#b0b0b0"},
   "FgAccent": {"light": "#0266d8", "dark": "#20ccff"},
@@ -20,8 +21,14 @@
   "IndicatorOn": {"light": "#00d000", "dark": "#89ff00"},
   "IndicatorOnGlow": {"light": "#a2fb6a", "dark": "#408e00"},
   "IndicatorOff": {"light": "#c0c0c0", "dark": "#686868"},
+  "White": {"light": "#ffffff", "dark": "#ffffff"},
+  "Black": {"light": "#000000", "dark": "#000000"},
   "ToggleOff": {"light": "#8a8a90", "dark": "#6c6c6c"},
   "Knob": {"light": "#ffffff", "dark": "#ffffff"},
+  "SetMeter_00": {"light": "#0266d8", "dark": "#0266d8"},
+  "SetMeter_01": {"light": "#72aaea", "dark": "#72aaea"},
+  "SetMeter_02": {"light": "#e7544a", "dark": "#e7544a"},
+  "SetMeter_03": {"light": "#a0a0a0", "dark": "#a0a0a0"},
   "AmiiboInk": {"light": "#000000", "dark": "#ffffff"},
   "Amiibo0": {"light": "#e6001e", "dark": "#e6001e"},
   "Amiibo1": {"light": "#a5c80f", "dark": "#a5c80f"},
@@ -34,10 +41,12 @@
   "IllustHair": {"light": "#326487", "dark": "#326487"},
   "IllustCloth": {"light": "#e6ecfa", "dark": "#90a0bb"},
   "IllustLine": {"light": "#1b3447", "dark": "#223f59"},
+  "IllustEdge": {"light": "#101010", "dark": "#aaaaaa"},
   "IllustCode": {"light": "#000000", "dark": "#000000"},
   "MiiEdge": {"light": "#4a6e73", "dark": "#4a6e73"},
   "MiiFace": {"light": "#ffffff", "dark": "#ffffff"},
   "FgPaleMain": {"light": "#c8c8c8", "dark": "#606060"},
+  "PUTargetBtn": {"light": "#c7d2ee", "dark": "#2f4c5f"},
   "BgAccent": {"light": "#0266d8", "dark": "#2fb1e4"},
   "SliderKnob": {"light": "#f8f8f8", "dark": "#f8f8f8"},
   "KnobShade": {"light": "#00000d", "dark": "#00000d"}
@@ -101,15 +110,10 @@
   "page": {"in": [[0, 0, 1], [1, 1, 0]], "out": [[0, 1, -1], [1, 0, 0]]},
   "state": {"in": [[0, 0, 0.333333], [3, 1, 0]], "out": [[0, 1, -0.333333], [3, 0, 0]]},
   "fader": {"in": [[0, 0, 0], [4, 0.24, 0.125], [8, 1, 0]], "out": [[0, 1, 0], [8, 1, 0], [12, 0.24, -0.125], [16, 0, 0]]},
-  "cursor": {"in": [[0, 0, 0], [1, 1, 0]], "out": [[0, 1, 0], [3, 0, -0.442033]]},
-  "base": {"in": [[0, 0, 0], [1, 1, 0]], "out": [[0, 1, 0], [3, 0, -0.333333]]},
   "accent": {"in": [[0, 0, 0], [1, 1, 0]], "out": [[0, 1, 0], [1, 0, 0]]},
-  "touch": {"in": [[0, 0, 0], [1, 0.24, 0]], "out": [[0, 0.24, 0], [6, 0, 0]]},
-  "decide": [[0, 0, 0], [1, 0.14, 0], [3, 0.14, 0], [8, 0, 0]],
-  "limitX": [[0, 0, 10], [1, 10, 10], [1, 10, -6.5], [3, -3, 0], [7, 2, 0], [10, -1, 0], [12, 0, 0]],
-  "limitY": [[0, 0, 8], [1, 8, 8], [1, 8, -5.5], [3, -3, 0], [7, 2, 0], [10, -1, 0], [12, 0, 0]],
-  "toggle": {"in": [[0, 0, 0.2], [6, 1, 0]], "out": [[0, 1, -0.2], [6, 0, 0]]},
-  "popup": {"in": [[0, 0, 1], [1, 1, 0]], "out": [[0, 1, -0.636], [4, 0, 0]]}
+  "dataList": [[0, 0, 0], [8, 1, 0]],
+  "dataContent": [[0, 0, 0], [6, 1, 0]],
+  "meterWait": [[0, 1, 0], [19, 1, 0], [29, 0.62, 0], [31, 0.62, 0], [40, 1, 0], [60, 1, 0]]
  },
  "elements": [
   {"name": "L_Bg", "type": "plate", "fades": ["window"], "x": 0, "y": 0, "w": 1920, "h": 1080, "color": "Bg"},
@@ -123,12 +127,12 @@
    "w": 464,
    "h": 840,
    "itemHeight": 112,
-   "pitch": 112,
+   "pitch": 122,
    "textX": 64,
-   "textSize": 33,
+   "textSize": 30,
    "top": 32,
    "bottom": 64,
-   "lineInset": 4,
+   "lineInset": 32,
    "color": "FgMain",
    "currentColor": "FgAccent",
    "focusColor": "BgSelect",
@@ -152,7 +156,7 @@
      "text": "Airplane Mode",
      "page": [
       {"line": 1, "type": "toggle", "text": "Airplane Mode", "key": "airplane", "disableIf": {"key": "airplaneState", "value": 2}, "notice": {"key": "airplaneNotice", "dialogs": ["SetFlightModeDisconnectBluetoothController"]}},
-      {"type": "aside", "text": "Turns off all wireless communication, including Wi-Fi and Bluetooth. Some types of wireless communication can still be manually toggled on while the system's in airplane mode.\nYou can adjust these options from Quick Settings (hold ).", "showIf": {"key": "airplaneState", "value": 0}},
+      {"type": "aside", "text": "Turns off all wireless communication, including Wi-Fi and Bluetooth. Some\u00a0types of wireless communication can still be manually toggled on\u00a0while\u00a0the system's in airplane mode.\u000b◆You can adjust these options from Quick Settings (hold ).", "showIf": {"key": "airplaneState", "value": 0}},
       {"type": "aside", "text": "Can't use airplane mode while the console is connected to a TV.", "showIf": {"key": "airplaneState", "value": 2}},
       {"line": 2, "type": "toggle", "text": "Bluetooth®", "key": "bluetooth", "showIf": {"key": "airplaneState", "value": 1}, "notice": {"key": "bluetoothNotice", "dialogs": ["SetFlightModeDisconnectBluetoothController", "SetFlightModeBluetoothOnForConsoleMode"]}},
       {"type": "aside", "text": "Lets wireless controllers and Bluetooth audio devices pair and connect. Automatically turned on when console's connected to a TV.", "above": 16, "showIf": {"key": "airplaneState", "value": 1}},
@@ -167,7 +171,7 @@
      "page": [
       {"line": 1, "type": "toggle", "text": "Auto-Brightness", "key": "autoBrightness", "showIf": {"key": "docked", "value": 0}},
       {"type": "slider", "key": "brightness", "min": 0, "max": 100, "step": 5, "showIf": {"key": "docked", "value": 0}},
-      {"type": "aside", "text": "◆ You can also adjust brightness in Quick Settings (hold ).", "showIf": {"key": "docked", "value": 0}},
+      {"type": "aside", "text": "◆You can also adjust brightness in Quick Settings (hold ).", "showIf": {"key": "docked", "value": 0}},
       {"type": "notice", "text": "Screen brightness can't be changed while connected to a TV.", "showIf": {"key": "docked", "value": 1}}
      ]
     },
@@ -185,8 +189,8 @@
       {"line": 2, "type": "button", "text": "", "action": "btDevice", "value": 7},
       {"line": 2, "type": "button", "text": "", "action": "btDevice", "value": 8},
       {"line": 2, "type": "button", "text": "", "action": "btDevice", "value": 9},
-      {"line": 1, "type": "button", "text": "Pair Device", "action": "btPair", "above": 32},
-      {"type": "aside", "text": "To use Bluetooth audio, you must first pair a device.\n◆Up to two wireless controllers can connect while using Bluetooth audio.\n◆Bluetooth audio can't be used while connected to other local users.\n◆Bluetooth microphones can't be used.\n◆You may experience delayed audio depending on your Bluetooth device.\n◆Connect or disconnect devices from Quick Settings (hold )."}
+      {"line": 1, "type": "button", "text": "Pair Device", "action": "btPair", "above": 82},
+      {"type": "aside", "text": "To use Bluetooth audio, you must first pair a device.\u000b◆Up to two wireless controllers can connect while using Bluetooth audio.\n◆Bluetooth audio can't be used while connected to other local users.\n◆Bluetooth microphones can't be used.\n◆You may experience delayed audio depending on your Bluetooth device.\n◆Connect or disconnect devices from Quick Settings (hold )."}
      ]
     },
     {
@@ -194,17 +198,16 @@
      "page": [
       {"line": 1, "type": "button", "text": "Internet Settings", "action": "doc:netlist"},
       {"line": 2, "type": "button", "text": "Test Connection", "action": "doc:nettest"},
-      {"type": "header", "text": "Connection Status"},
-      {"type": "info", "height": 50, "text": "Connection", "key": "inetStatus"},
-      {"type": "info", "height": 50, "text": "System MAC Address", "key": "mac"},
-      {"type": "info", "height": 50, "text": "Wireless Network", "key": "inetSsid", "showIf": {"key": "inetWireless", "value": 1}},
-      {"type": "info", "height": 50, "text": "Security Type", "key": "inetSecurity", "showIf": {"key": "inetWireless", "value": 1}},
-      {"type": "info", "height": 50, "text": "Signal Strength", "key": "inetBars", "showIf": {"key": "inetWireless", "value": 1}},
-      {"type": "info", "height": 50, "text": "IP Address (IPv4)", "key": "inetIp", "showIf": {"key": "inetConnected", "value": 1}},
-      {"type": "info", "height": 50, "text": "Subnet Mask", "key": "inetMask", "showIf": {"key": "inetConnected", "value": 1}},
-      {"type": "info", "height": 50, "text": "Gateway (IPv4)", "key": "inetGateway", "showIf": {"key": "inetConnected", "value": 1}},
-      {"type": "info", "height": 50, "text": "Primary DNS (IPv4)", "key": "inetDns1", "showIf": {"key": "inetConnected", "value": 1}},
-      {"type": "info", "height": 50, "text": "Secondary DNS (IPv4)", "key": "inetDns2", "showIf": {"key": "inetConnected", "value": 1}}
+      {"type": "infoHead", "height": 106, "above": 82, "text": "Connection Status", "key": "inetStatus"},
+      {"type": "info", "height": 64, "text": "System MAC Address", "key": "mac"},
+      {"type": "info", "height": 64, "text": "Wireless Network", "key": "inetSsid", "showIf": {"key": "inetWireless", "value": 1}},
+      {"type": "info", "height": 64, "text": "Security Type", "key": "inetSecurity", "showIf": {"key": "inetWireless", "value": 1}},
+      {"type": "info", "height": 64, "text": "Signal Strength", "key": "inetBars", "showIf": {"key": "inetWireless", "value": 1}},
+      {"type": "info", "height": 64, "text": "IP Address (IPv4)", "key": "inetIp", "showIf": {"key": "inetConnected", "value": 1}},
+      {"type": "info", "height": 64, "text": "Subnet Mask", "key": "inetMask", "showIf": {"key": "inetConnected", "value": 1}},
+      {"type": "info", "height": 64, "text": "Gateway (IPv4)", "key": "inetGateway", "showIf": {"key": "inetConnected", "value": 1}},
+      {"type": "info", "height": 64, "text": "Primary DNS (IPv4)", "key": "inetDns1", "showIf": {"key": "inetConnected", "value": 1}},
+      {"type": "info", "height": 64, "text": "Secondary DNS (IPv4)", "key": "inetDns2", "showIf": {"key": "inetConnected", "value": 1}}
      ]
     },
     {
@@ -220,47 +223,69 @@
     {
      "text": "Accessibility",
      "page": [
-      {"line": 1, "type": "button", "text": "Change Display Colors", "action": "none"},
-      {"line": 2, "type": "button", "text": "Zoom", "action": "none"},
-      {"line": 1, "type": "button", "text": "Button Mapping", "action": "none"}
+      {
+       "line": 1, "type": "select",
+       "text": "Change Display Colors",
+       "key": "displayColor",
+       "options": [["Default", 0], ["Invert Colors", 1], ["Grayscale", 2]]
+      },
+      {"line": 2, "type": "toggle", "text": "Zoom", "key": "zoom"},
+      {"type": "aside", "text": "Lets you zoom in by tapping \ue0b9 twice quickly."},
+      {"line": 1, "type": "button", "text": "Button Mapping", "action": "applet:11"}
      ]
     },
     {
      "text": "Data Management",
      "line": 1,
      "page": [
-      {"type": "header", "text": "Software Data"},
-      {"line": 2, "type": "button", "text": "Manage Software", "action": "none"},
-      {"type": "header", "text": "Save Data"},
-      {"line": 1, "type": "button", "text": "Save Data Cloud", "action": "none"},
-      {"line": 2, "type": "button", "text": "Delete Save Data", "action": "none"},
-      {"line": 2, "type": "button", "text": "Transfer Your Save Data", "action": "none"},
-      {"type": "header", "text": "Album Data"},
-      {"line": 1, "type": "button", "text": "Manage Screenshots and Videos", "action": "none"},
-      {"type": "line"},
-      {"line": 2, "type": "button", "text": "Quick Delete", "action": "none"}
+      {"type": "meter", "height": 257},
+      {"type": "header", "height": 72, "above": 0, "text": "Software Data"},
+      {"line": 1, "type": "button", "height": 113, "above": 0, "text": "Move System / microSD Card Data", "action": "doc:move"},
+      {"line": 2, "type": "button", "height": 113, "above": 0, "text": "Quick Archive", "action": "doc:archive"},
+      {"line": 2, "type": "button", "height": 113, "above": 0, "text": "Manage Software", "action": "doc:software"},
+      {"type": "header", "height": 72, "above": 57, "text": "Save Data"},
+      {"line": 1, "type": "button", "height": 113, "above": 0, "text": "Save Data Cloud", "action": "none"},
+      {"line": 2, "type": "button", "height": 113, "above": 0, "text": "Transfer Your Save Data", "action": "none"},
+      {"line": 2, "type": "button", "height": 113, "above": 0, "text": "Delete Save Data", "action": "doc:saves"},
+      {"type": "header", "height": 72, "above": 57, "text": "Album Data"},
+      {"line": 1, "type": "button", "height": 113, "above": 0, "text": "Manage Screenshots and Videos", "action": "none"}
      ]
     },
     {
      "text": "Users",
      "page": [
-      {"line": 2, "type": "button", "text": "Add User", "action": "addUser"},
-      {"line": 1, "type": "toggle", "text": "Skip User Selection", "key": "skipUserSelect"},
-      {"type": "aside", "text": "Reduces how often the user-selection screen appears."}
+      {"type": "user", "value": 0, "action": "applet:3"},
+      {"type": "user", "value": 1, "action": "applet:4"},
+      {"type": "user", "value": 2, "action": "applet:5"},
+      {"type": "user", "value": 3, "action": "applet:6"},
+      {"type": "user", "value": 4, "action": "applet:7"},
+      {"type": "user", "value": 5, "action": "applet:8"},
+      {"type": "user", "value": 6, "action": "applet:9"},
+      {"type": "user", "value": 7, "action": "applet:10"},
+      {"line": 1, "type": "toggle", "above": 32, "text": "Skip User Selection", "key": "skipUserSelect"},
+      {"type": "aside", "text": "Reduces how often the user-selection screen appears. The selection screen may still appear when starting some software, depending on the software."},
+      {"type": "line"},
+      {"line": 2, "type": "button", "height": 113, "above": 0, "text": "Add User", "action": "addUser"}
      ]
     },
     {
      "text": "Controllers & Accessories",
      "page": [
       {"line": 1, "type": "button", "text": "Change Grip/Order", "action": "applet:1"},
-      {"line": 1, "type": "button", "text": "Disconnect Controllers", "action": "none"},
-      {"line": 1, "type": "button", "text": "Calibrate Control Sticks", "action": "none"},
-      {"line": 2, "type": "button", "text": "Calibrate Motion Controls", "action": "none"},
-      {"line": 2, "type": "button", "text": "Test Input Devices", "action": "none"},
-      {"line": 1, "type": "button", "text": "Update Controllers", "action": "none"},
-      {"type": "line"},
+      {"line": 1, "type": "button", "text": "Change Button Mapping", "action": "applet:11"},
+      {"type": "aside", "text": "You can customize button mapping for each controller. Customized mapping configurations can be saved as presets for easy access in the future."},
       {"line": 1, "type": "toggle", "text": "Controller Vibration", "key": "vibration"},
-      {"type": "aside", "text": "Turns vibration on in games that support rumble features."}
+      {"type": "aside", "text": "Turns vibration on in games that support rumble features. To change vibration settings for alarms, go to Notifications ⇒ Alarm Notifications."},
+      {"line": 1, "type": "button", "text": "Update Controllers", "action": "applet:12"},
+      {"type": "aside", "text": "Updates connected controllers. Not all controllers can be updated this way."},
+      {"line": 1, "type": "select", "text": "USB Keyboard", "key": "keyboardLayout", "options": [["日本語", 0], ["English (US)", 1], ["Nederlands", 2], ["English (UK)", 3], ["Français", 4], ["Français (Canada)", 5], ["Español (España)", 6], ["Español (Latinoamérica)", 7], ["Deutsch", 8], ["Italiano", 9], ["Português", 10], ["Português (Brasil)", 11], ["한국어", 12], ["简体中文 (拼音)", 13], ["繁體中文", 14]]},
+      {"line": 1, "type": "button", "text": "Calibrate Control Sticks", "action": "doc:sticks"},
+      {"line": 1, "type": "button", "text": "Calibrate Motion Controls", "action": "page:motion"},
+      {"line": 1, "type": "button", "text": "Test Input Devices", "action": "none"},
+      {"type": "aside", "text": "Checks for problems with the controllers or the touch screen."},
+      {"line": 1, "type": "toggle", "text": "Pro Controller Wired Communication", "key": "proWired"},
+      {"type": "aside", "text": "Forces wired communication with Pro Controllers connected to the system with a USB cable. NFC touchpoints on those Pro Controllers will be turned off while using a wired connection."},
+      {"line": 1, "type": "button", "text": "Disconnect Controllers", "action": "doc:disconnect"}
      ]
     },
     {
@@ -318,8 +343,9 @@
     {
      "text": "Themes",
      "page": [
-      {"line": 1, "type": "radio", "text": "Basic Light", "key": "theme", "value": 0},
-      {"line": 2, "type": "radio", "text": "Basic Dark", "key": "theme", "value": 1}
+      {"line": 1, "type": "radio", "text": "Basic Light", "swatch": "White", "key": "theme", "value": 0},
+      {"line": 2, "type": "radio", "text": "Basic Dark", "swatch": "Black", "key": "theme", "value": 1},
+      {"line": 2, "type": "radio", "text": "Basic Black", "swatch": "Black", "key": "theme", "value": 2}
      ]
     },
     {
@@ -385,6 +411,16 @@
   {
    "name": "S_Scroll",
    "type": "content",
+   "pages": [
+    {
+     "name": "motion", "text": "Calibrate Motion Controls", "width": 1280,
+     "page": [
+      {"line": 1, "type": "button", "center": 1, "text": "Calibrate Console", "action": "doc:gyroBody"},
+      {"line": 1, "type": "button", "center": 1, "text": "Calibrate Controllers", "action": "doc:gyroPads"}
+     ]
+    }
+   ],
+   "keyMeter": {"opacity": [[0, 0, 0], [0, 0, 0.115], [2, 0.23, 0], [7, 0.23, 0], [12, 0, 0]], "scale": [[0, 1, 0], [0, 1, 0.025], [12, 1.3, 0]]},
    "documents": [
     {"name": "date", "kind": "date", "title": "Date and Time", "width": 1000, "listWidth": 1280,
    "page": {"in": [[0, 0, 0.125], [8, 1, 0]], "out": [[0, 1, -0.125], [8, 0, 0]]},
@@ -493,9 +529,17 @@
       ["Pacific/Honolulu", "Honolulu"],
       ["Pacific/Midway", "Midway"]
     ]},
+    {"name": "software", "kind": "data", "title": "Manage Software", "shift": 10, "labelSize": 32, "captionSize": 25, "valueSize": 28, "smallSize": 26, "numberSize": 78, "totalSize": 48, "unitSize": 36, "breakSize": 24, "legendSize": 26, "titleSize": 40, "icons": "", "page": {"in": [[0, 0, 0.125], [8, 1, 0]], "out": [[0, 1, -0.125], [8, 0, 0]]}},
+    {"name": "move", "kind": "data", "title": "Move System / microSD Card Data", "shift": 10, "labelSize": 32, "captionSize": 25, "valueSize": 28, "page": {"in": [[0, 0, 0.125], [8, 1, 0]], "out": [[0, 1, -0.125], [8, 0, 0]]}},
+    {"name": "archive", "kind": "data", "title": "Select software to delete", "shift": 10, "labelSize": 32, "captionSize": 25, "valueSize": 28, "page": {"in": [[0, 0, 0.125], [8, 1, 0]], "out": [[0, 1, -0.125], [8, 0, 0]]}},
+    {"name": "saves", "kind": "data", "title": "Delete Save Data", "shift": 10, "labelSize": 32, "captionSize": 25, "valueSize": 28, "page": {"in": [[0, 0, 0.125], [8, 1, 0]], "out": [[0, 1, -0.125], [8, 0, 0]]}},
     {"name": "netlist", "kind": "net", "title": "Internet Settings", "shift": 10, "page": {"in": [[0, 0, 0.125], [8, 1, 0]], "out": [[0, 1, -0.125], [8, 0, 0]]}},
     {"name": "nettest", "kind": "nettest", "title": "Connection Test", "shift": 10, "page": {"in": [[0, 0, 0.125], [8, 1, 0]], "out": [[0, 1, -0.125], [8, 0, 0]]}},
     {"name": "btpair", "kind": "btpair", "title": "Pair Bluetooth Audio Device", "searchingText": "Searching for Bluetooth audio devices...\nMake sure the device is ready to pair.", "selectText": "Select the Bluetooth audio device you want to use.", "width": 1000, "searchFrames": 1800, "turnFrames": 80, "shift": 10, "page": {"in": [[0, 0, 0.125], [8, 1, 0]], "out": [[0, 1, -0.125], [8, 0, 0]]}},
+    {"name": "sticks", "kind": "calibration", "mode": "stick", "title": "Calibrate Control Sticks", "tilt": "Tilt the control stick you want to calibrate.", "check": "Check the following:", "checkText": "①When the control stick isn't being touched, the cursor above will appear as a  cross.\nWhen the Stick is tilted, the cursor will appear as a  dot moving within the outer circle.\n②When the Stick is fully tilted in any direction, the outer circle will light up.", "checkKey": "If the control stick isn't working as expected, press  to calibrate.", "calibrate": "Calibrate", "reset": "Back to Default Settings", "toward": "Tilt the control stick toward the  icon.\nRelease it when the icon changes color.", "release": "Release", "turn": "Turn", "circle": "Tilt the control stick and move it around in two to three full circles.", "lit": [[0, 0, 0], [3, 1, 0]], "tiltLoop": [[0, 0, 0], [30, 0, 0], [30, 0, -2.2138], [60, -30, 0], [250, -30, 0], [250, -30, 3.5387], [270, 0, 0], [330, 0, 0], [330, 0, 2.2768], [360, 30, 0], [550, 30, 0], [550, 30, -3.829], [570, 0, 0]], "step": [[0, 0, 0.055556], [18, 1, 0]], "checkIn": [[2, 0, 0], [4, 1, 0]], "arrowOut": [[0, 1, 0], [4, 0, 0]], "crossOut": [[10, 1, 0], [18, 0, 0]], "checkScale": [[12, 1, 0], [18, 1.05, 0]], "checkOut": [[12, 1, 0], [18, 0, 0]], "explainRise": [[16, 0, 0.125], [24, 1, 0]], "explainOut": [[16, 1, 0], [22, 0, 0]], "turnExplainIn": [[18, 0, 0], [24, 1, 0]], "turnIn": [[16, 0, 0], [18, 1, 0]], "roundScale": [[24, 0.9, 0], [32, 1, 0]], "roundTurn": [[24, 10, 0], [32, 0, 0]], "roundIn": [[24, 0, 0], [32, 1, 0]]},
+    {"name": "gyroBody", "mode": "console", "change": [[0, 0, 0.166667], [6, 1, 0]], "kind": "calibration", "title": "Calibrate Motion Controls", "shift": 10, "page": {"in": [[0, 0, 0.125], [8, 1, 0]], "out": [[0, 1, -0.125], [8, 0, 0]]}, "flat": "Place the console on a flat, stable surface with the screen facing up.", "settleFrames": 300},
+    {"name": "gyroPads", "mode": "controllers", "minusKey": "\ue0f0", "plusKey": "\ue0ef", "change": [[0, 0, 0.166667], [6, 1, 0]], "kind": "calibration", "title": "Calibrate Motion Controls", "shift": 10, "page": {"in": [[0, 0, 0.125], [8, 1, 0]], "out": [[0, 1, -0.125], [8, 0, 0]]}, "holdText": "Hold  or  on the controller you want to calibrate.\nDetach the Joy-Con controller to calibrate it.", "holdKey": "Hold", "place": "Place the controller on a flat, stable surface with the control sticks up.\nRemove any straps or accessories attached to Joy-Con controllers being calibrated before\nstarting the calibration process.", "holdFrames": 40, "settleFrames": 300},
+    {"name": "disconnect", "kind": "disconnect", "title": "Disconnect Controllers", "shift": 10, "page": {"in": [[0, 0, 0.125], [8, 1, 0]], "out": [[0, 1, -0.125], [8, 0, 0]]}, "text": "Disconnect controllers and clear all pairings?\nTo continue, attach Joy-Con controllers to the console and hold .", "aside": "You'll still be able to use the Joy-Con controllers attached to the console after the pairings have\nbeen cleared. To use other controllers after clearing the pairings, re-pair those controllers.", "hold": "Hold", "paired": "System is currently paired to %d controller%s.", "dialog": "SetControllerDisconnectComplete", "dockedDialog": "SetControllerDisconnectHandHeld", "centerY": 540, "margin": 64, "paragraphGap": 0.6, "textSize": 32, "asideSize": 25, "countSize": 28, "holdSize": 28, "keySize": 92, "holdFrames":43, "decideFrames": 24},
     {"name": "serial", "kind": "list", "shift": 10, "page": {"in": [[0, 0, 0.125], [8, 1, 0]], "out": [[0, 1, -0.125], [8, 0, 0]]},
       "title": "Serial Information", "width": 1280, "rowHeight": 112, "inset": 30,
      "labelSize": 32, "captionSize": 25, "valueSize": 28, "rows": [
@@ -510,9 +554,9 @@
     {"name": "elabel", "kind": "image", "page": {"in": [[0, 0, 0], [4, 0.24, 0.125], [8, 1, 0]], "out": [[0, 1, 0], [4, 0.24, -0.125], [8, 0, 0]]},  "title": "Wireless E-Label", "key": "elabel"}
    ],
    "fades": ["window", "content"],
-   "x": 716,
+   "x": 704,
    "y": 128,
-   "w": 1000,
+   "w": 1024,
    "h": 840,
    "color": "FgMain",
    "subColor": "FgSub",
@@ -524,36 +568,36 @@
    "help": {"h": 310, "gap": 64, "color0": "IllustWhite", "color1": "IllustSkin", "color2": "IllustHair", "color3": "IllustCloth", "color4": "IllustLine", "color5": "MiiEdge", "color6": "MiiFace", "color7": "AmiiboInk", "color8": "Amiibo0", "color9": "Amiibo1", "color10": "Amiibo2", "color11": "Amiibo3", "color12": "Amiibo4", "color13": "Amiibo5", "codeColor": "IllustCode"},
    "logo": {"w": 206, "h": 114, "gap": 32},
    "rowHeight": 128,
-   "textX": 36,
-   "rowSize": 40,
+   "textX": 23,
+   "rowSize": 32,
    "textSize": 28,
+   "infoSize": 26,
+   "infoInset": 12,
+   "infoTextX": 28,
    "asideSize": 25,
    "headerSize": 28,
    "spacing": {"top": 64, "bottom": 64, "aside": 12, "afterAside": 48, "text": 32, "header": 72, "afterHeader": 16, "line": 24},
    "asideInset": 12,
    "headerHeight": 80,
    "infoHeight": 90,
-   "indicator": {"x": 1878, "w": 6, "h": 820},
+   "indicator": {"x": 1881, "w": 6, "h": 820},
    "slider": {"x": 124, "w": 864, "bar": 10, "knob": 48, "travel": 832, "height": 112, "iconX": 44, "trackColor": "FgPaleMain", "fillColor": "BgAccent", "knobColor": "SliderKnob", "rimColor": "FgLine"},
    "toggle": {"w": 70, "h": 36, "knob": 34, "inset": 14, "onColor": "FgAccent", "offColor": "ToggleOff", "knobColor": "Knob"},
-   "scrollMargin": 64,
    "sounds": {
     "cursor": "Cmn_Btn_Cursor",
     "cursorRepeat": "Cmn_Btn_Cursor_Repeat",
-    "decide": "Cmn_Btn_Decide",
-    "toggle": "Cmn_ToggleBtn_Decide",
-    "radio": "Cmn_RadioBtn_Check",
-    "slider": "Cmn_Slide_LR"
+    "decide": "Cmn_Btn_Decide"
    }
   },
   {
    "name": "L_Delimiter",
    "type": "navDelimiter",
    "fades": ["window", "content"],
-   "x": 640,
-   "y": 129,
-   "w": 2,
-   "h": 839,
+   "x": 639,
+   "y": 131,
+   "w": 1,
+   "h": 834,
+   "ramp": [[0, 0], [4, 0.06], [11, 0.19], [22, 0.45], [31, 0.62], [48, 0.88], [70, 1]],
    "color": "FgLine"
   },
   {"name": "L_HeaderCover", "type": "plate", "fades": ["window"], "x": 0, "y": 0, "w": 1920, "h": 128, "color": "Bg"},
@@ -606,28 +650,6 @@
    "y": 1020,
    "color": "FgMain",
    "text": {"ok": "OK", "view": "View Password", "search": "Search Again", "back": "Back"}
-  },
-  {
-   "name": "L_Popup",
-   "type": "popup",
-   "w": 560,
-   "rowHeight": 94,
-   "textSize": 40,
-   "maxHeight": 822,
-   "top": 108,
-   "bottom": 956,
-   "rightOutset": 6,
-   "menuGap": 14,
-   "menuMiddle": 532,
-   "textX": 32,
-   "color": "FgMain",
-   "subColor": "FgSub",
-   "plateColor": "BgDialogPlate",
-   "focusColor": "BgSelect",
-   "lineColor": "FgLine",
-   "accentColor": "FgAccent",
-   "maskColor": "ShadowBlack",
-   "alpha": "AlphaLevelOut01"
   },
   {"name": "SetFader", "type": "fader", "color": "Bg"}
  ]

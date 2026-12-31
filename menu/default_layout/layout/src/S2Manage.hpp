@@ -21,6 +21,8 @@ namespace S2Manage {
     /// @return False when the title has nothing that could be deleted or transferred.
     bool StartDelete(const MenuHostApi *host, u64 titleId);
     bool StartTransfer(const MenuHostApi *host, u64 titleId);
+    /// @brief The two of Manage Software: the software alone, keeping the icon, or everything but saves.
+    bool StartRemove(const MenuHostApi *host, u64 titleId, bool keepIcon);
 
     /// @brief True while it works or asks; input belongs to it.
     bool IsActive();

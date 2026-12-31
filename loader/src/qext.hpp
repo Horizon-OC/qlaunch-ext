@@ -15,6 +15,7 @@ u64 qext_title_id(int index);
 int qext_title_name(int index, char *out, unsigned out_cap);
 int qext_title_icon_size(int index);
 int qext_title_icon(int index, void *out, unsigned cap);
+int qext_title_icon_by_id(unsigned long long title_id, void *out, unsigned cap);
 int qext_title_version(int index, char *out, unsigned cap);
 int qext_title_publisher(int index, char *out, unsigned cap);
 int qext_title_is_virtual(u64 tid);
@@ -57,6 +58,8 @@ int qext_setting_get(const char *key, int *out);
 int qext_setting_set(const char *key, int value);
 int qext_setting_text(const char *key, char *out, unsigned cap);
 int qext_setting_set_text(const char *key, const char *value);
+/* Stick and motion calibration (shared/calibration_ops.h). 0 when the step worked. */
+int qext_calibrate(int op, int pad, int arg, int out[2]);
 int qext_account_name(AccountUid uid, char *out, unsigned cap);
 
 int qext_title_installed(u64 tid);

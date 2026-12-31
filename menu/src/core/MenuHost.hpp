@@ -233,6 +233,16 @@ extern "C" {
         /* fontDraw, cut to the columns between clipL and clipR. */
         float (*fontDrawClipped)(const char *text, float positionX, float baselineY, float pixelSize,
                                  float red, float green, float blue, float alpha, float clipL, float clipR);
+        /* v16 (append-only): a title's JPEG icon by its ID, listed or not; a length or -1. */
+        int (*titleIconById)(unsigned long long titleId, void *outputBuffer, unsigned bufferCapacity);
+        /* v17 (append-only): sfxPlayByName, from -1 (left) to 1 (right). */
+        void (*sfxPlayAt)(const char *clipName, float pan);
+        /* v18 (append-only): fade out a playing clip over so many menu frames. */
+        void (*sfxStop)(const char *clipName, int fadeFrames);
+        /* v19 (append-only): stick and motion calibration (shared/calibration_ops.h). 0 when it worked. */
+        int (*calibrate)(int op, int pad, int arg, int out[2]);
+        /* v20 (append-only): turn the picture gfxPushIcon just returned, degrees anticlockwise about a point. */
+        void (*gfxTurnIcon)(unsigned quad, float degrees, float pivotX, float pivotY);
     };
 
 #ifdef __cplusplus
